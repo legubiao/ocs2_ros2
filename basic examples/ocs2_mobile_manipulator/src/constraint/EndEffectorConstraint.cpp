@@ -29,6 +29,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <ocs2_mobile_manipulator/MobileManipulatorPreComputation.h>
 #include <ocs2_mobile_manipulator/constraint/EndEffectorConstraint.h>
+#include <ocs2_mobile_manipulator/reference/MobileManipulatorReferenceManager.h>
 
 #include <ocs2_core/misc/LinearInterpolation.h>
 
@@ -41,6 +42,7 @@ namespace ocs2::mobile_manipulator
         : StateConstraint(ConstraintOrder::Linear),
           endEffectorKinematicsPtr_(endEffectorKinematics.clone()),
           referenceManagerPtr_(&referenceManager),
+          mobileReferenceManager_(dynamic_cast<const MobileManipulatorReferenceManager*>(&referenceManager)),
           dualArmMode_(dualArmMode)
     {
         if (dualArmMode_) {
@@ -82,7 +84,8 @@ namespace ocs2::mobile_manipulator
         if (dualArmMode_) {
             // Dual-arm mode: calculate constraints for left and right arms
             const auto leftArmPose = interpolateLeftArmPose(time);
-            const auto rightArmPose = interpolateRightArmPose(time);
+            const bool coupled = mobileReferenceManager_ && mobileReferenceManager_->getBimanualCouplingReference().enabled;
+            const auto rightArmPose = coupled ? leftArmPose : interpolateRightArmPose(time);
             
             const auto positions = endEffectorKinematicsPtr_->getPosition(state);
             const auto orientationErrors = endEffectorKinematicsPtr_->getOrientationError(state, 
@@ -95,6 +98,9 @@ namespace ocs2::mobile_manipulator
             // Right arm constraints: position + orientation
             constraint.segment<3>(6) = positions[1] - rightArmPose.first;
             constraint.tail<3>() = orientationErrors[1];
+            if (coupled) {
+                constraint.tail<6>().setZero();
+            }
             
             return constraint;
         } else {
@@ -122,7 +128,8 @@ namespace ocs2::mobile_manipulator
         if (dualArmMode_) {
             // Dual-arm mode: calculate linear approximation for left and right arms
             const auto leftArmPose = interpolateLeftArmPose(time);
-            const auto rightArmPose = interpolateRightArmPose(time);
+            const bool coupled = mobileReferenceManager_ && mobileReferenceManager_->getBimanualCouplingReference().enabled;
+            const auto rightArmPose = coupled ? leftArmPose : interpolateRightArmPose(time);
             
             const auto positions = endEffectorKinematicsPtr_->getPositionLinearApproximation(state);
             const auto orientationErrors = endEffectorKinematicsPtr_->getOrientationErrorLinearApproximation(state, 
@@ -141,6 +148,10 @@ namespace ocs2::mobile_manipulator
             approximation.dfdx.middleRows<3>(6) = positions[1].dfdx;
             approximation.f.tail<3>() = orientationErrors[1].f;
             approximation.dfdx.bottomRows<3>() = orientationErrors[1].dfdx;
+            if (coupled) {
+                approximation.f.tail<6>().setZero();
+                approximation.dfdx.bottomRows<6>().setZero();
+            }
             
             return approximation;
         } else {
