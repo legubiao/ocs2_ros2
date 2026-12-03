@@ -25,6 +25,7 @@ add_library(${PROJECT_NAME}
         src/MobileManipulatorPreComputation.cpp
         src/MobileManipulatorPinocchioMapping.cpp
         src/constraint/EndEffectorConstraint.cpp
+        src/constraint/BimanualCouplingConstraint.cpp
         src/constraint/BodyRelativeConstraint.cpp
         src/constraint/Joint67CouplingConstraint.cpp
         src/constraint/HomeJointReferenceConstraint.cpp
