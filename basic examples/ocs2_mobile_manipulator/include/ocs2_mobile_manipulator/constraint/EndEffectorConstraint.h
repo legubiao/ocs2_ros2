@@ -39,6 +39,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 namespace ocs2::mobile_manipulator
 {
+    class MobileManipulatorReferenceManager;
+
     class EndEffectorConstraint final : public StateConstraint
     {
     public:
@@ -77,6 +79,7 @@ namespace ocs2::mobile_manipulator
         quaternion_t eeDesiredOrientation_;
         std::unique_ptr<EndEffectorKinematics<scalar_t>> endEffectorKinematicsPtr_;
         const ReferenceManager* referenceManagerPtr_;
+        const MobileManipulatorReferenceManager* mobileReferenceManager_;
         
         // Dual-arm mode flag
         bool dualArmMode_;

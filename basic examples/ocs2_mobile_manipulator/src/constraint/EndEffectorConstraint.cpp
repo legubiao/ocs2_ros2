@@ -29,18 +29,44 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <ocs2_mobile_manipulator/MobileManipulatorPreComputation.h>
 #include <ocs2_mobile_manipulator/constraint/EndEffectorConstraint.h>
+#include <ocs2_mobile_manipulator/reference/MobileManipulatorReferenceManager.h>
 
 #include <ocs2_core/misc/LinearInterpolation.h>
+
+#include <utility>
 
 
 namespace ocs2::mobile_manipulator
 {
+    namespace
+    {
+        EndEffectorConstraint::quaternion_t normalizedOrIdentity(EndEffectorConstraint::quaternion_t quat)
+        {
+            if (quat.norm() < static_cast<scalar_t>(1e-9))
+            {
+                return EndEffectorConstraint::quaternion_t::Identity();
+            }
+            return quat.normalized();
+        }
+
+        std::pair<vector_t, EndEffectorConstraint::quaternion_t> computeCoupledRightPose(
+            const std::pair<vector_t, EndEffectorConstraint::quaternion_t>& leftPose,
+            const BimanualCouplingReference& coupling)
+        {
+            const auto leftQuat = normalizedOrIdentity(leftPose.second);
+            const auto relQuat = normalizedOrIdentity(coupling.relativeOrientation);
+            vector_t rightPos = leftPose.first + leftQuat * coupling.relativePosition;
+            auto rightQuat = (leftQuat * relQuat).normalized();
+            return {std::move(rightPos), rightQuat};
+        }
+    }  // namespace
     EndEffectorConstraint::EndEffectorConstraint(const EndEffectorKinematics<scalar_t>& endEffectorKinematics,
                                                  const ReferenceManager& referenceManager,
                                                  bool dualArmMode)
         : StateConstraint(ConstraintOrder::Linear),
           endEffectorKinematicsPtr_(endEffectorKinematics.clone()),
           referenceManagerPtr_(&referenceManager),
+          mobileReferenceManager_(dynamic_cast<const MobileManipulatorReferenceManager*>(&referenceManager)),
           dualArmMode_(dualArmMode)
     {
         if (dualArmMode_) {
@@ -80,14 +106,20 @@ namespace ocs2::mobile_manipulator
         }
 
         if (dualArmMode_) {
-            // Dual-arm mode: calculate constraints for left and right arms
+            // Dual-arm mode: calculate constraints for left and right arms.
+            // When bimanual coupling is active, derive the right desired pose on the coupling
+            // manifold from the left target so both arms track symmetrically without conflicting
+            // with BimanualCouplingConstraint.
             const auto leftArmPose = interpolateLeftArmPose(time);
-            const auto rightArmPose = interpolateRightArmPose(time);
-            
+            const bool coupled = mobileReferenceManager_ && mobileReferenceManager_->getBimanualCouplingReference().enabled;
+            const auto rightArmPose = coupled
+                ? computeCoupledRightPose(leftArmPose, mobileReferenceManager_->getBimanualCouplingReference())
+                : interpolateRightArmPose(time);
+
             const auto positions = endEffectorKinematicsPtr_->getPosition(state);
-            const auto orientationErrors = endEffectorKinematicsPtr_->getOrientationError(state, 
+            const auto orientationErrors = endEffectorKinematicsPtr_->getOrientationError(state,
                 {leftArmPose.second, rightArmPose.second});
-            
+
             vector_t constraint(12);
             // Left arm constraints: position + orientation
             constraint.head<3>() = positions[0] - leftArmPose.first;
@@ -95,7 +127,7 @@ namespace ocs2::mobile_manipulator
             // Right arm constraints: position + orientation
             constraint.segment<3>(6) = positions[1] - rightArmPose.first;
             constraint.tail<3>() = orientationErrors[1];
-            
+
             return constraint;
         } else {
             const auto desiredPositionOrientation = interpolateEndEffectorPose(time);
@@ -120,28 +152,34 @@ namespace ocs2::mobile_manipulator
         }
 
         if (dualArmMode_) {
-            // Dual-arm mode: calculate linear approximation for left and right arms
+            // Dual-arm mode: calculate linear approximation for left and right arms.
+            // When bimanual coupling is active, derive the right desired pose on the coupling
+            // manifold from the left target so both arms track symmetrically without conflicting
+            // with BimanualCouplingConstraint.
             const auto leftArmPose = interpolateLeftArmPose(time);
-            const auto rightArmPose = interpolateRightArmPose(time);
-            
+            const bool coupled = mobileReferenceManager_ && mobileReferenceManager_->getBimanualCouplingReference().enabled;
+            const auto rightArmPose = coupled
+                ? computeCoupledRightPose(leftArmPose, mobileReferenceManager_->getBimanualCouplingReference())
+                : interpolateRightArmPose(time);
+
             const auto positions = endEffectorKinematicsPtr_->getPositionLinearApproximation(state);
-            const auto orientationErrors = endEffectorKinematicsPtr_->getOrientationErrorLinearApproximation(state, 
+            const auto orientationErrors = endEffectorKinematicsPtr_->getOrientationErrorLinearApproximation(state,
                 {leftArmPose.second, rightArmPose.second});
-            
+
             auto approximation = VectorFunctionLinearApproximation(12, state.rows(), 0);
-            
+
             // Left arm linear approximation
             approximation.f.head<3>() = positions[0].f - leftArmPose.first;
             approximation.dfdx.topRows<3>() = positions[0].dfdx;
             approximation.f.segment<3>(3) = orientationErrors[0].f;
             approximation.dfdx.middleRows<3>(3) = orientationErrors[0].dfdx;
-            
+
             // Right arm linear approximation
             approximation.f.segment<3>(6) = positions[1].f - rightArmPose.first;
             approximation.dfdx.middleRows<3>(6) = positions[1].dfdx;
             approximation.f.tail<3>() = orientationErrors[1].f;
             approximation.dfdx.bottomRows<3>() = orientationErrors[1].dfdx;
-            
+
             return approximation;
         } else {
             const auto desiredPositionOrientation = interpolateEndEffectorPose(time);

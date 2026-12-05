@@ -5,9 +5,11 @@
 #pragma once
 
 #include <atomic>
+#include <utility>
 
 #include <ocs2_oc/synchronized_module/ReferenceManager.h>
 
+#include "ocs2_mobile_manipulator/constraint/BimanualCouplingConstraint.h"
 #include "ocs2_mobile_manipulator/reference/HomeJointReferenceSource.h"
 
 namespace ocs2::mobile_manipulator {
@@ -35,7 +37,23 @@ public:
         return homeJointReference_;
     }
 
+    /** Publish both fields together at the start of the next solver run. */
+    void setBimanualCouplingReference(BimanualCouplingReference reference) {
+        bimanualCouplingReference_.setBuffer(std::move(reference));
+    }
+
+    /** Solver-side read. The active reference is fixed between solver boundaries. */
+    [[nodiscard]] const BimanualCouplingReference& getBimanualCouplingReference() const {
+        return bimanualCouplingReference_.get();
+    }
+
+protected:
+    void modifyReferences(scalar_t, scalar_t, const vector_t&, TargetTrajectories&, ModeSchedule&) override {
+        bimanualCouplingReference_.updateFromBuffer();
+    }
+
 private:
+    BufferedValue<BimanualCouplingReference> bimanualCouplingReference_{BimanualCouplingReference{}};
     std::atomic<bool> homeJointReferenceEnabled_{false};
     vector_t homeJointReference_;
 };
