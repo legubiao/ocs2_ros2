@@ -176,6 +176,11 @@ namespace ocs2::mobile_manipulator
         void setHomeJointReferenceEnabled(bool enabled);
         [[nodiscard]] bool isHomeJointReferenceEnabled() const;
 
+        [[nodiscard]] bool hasBimanualCoupling() const { return hasBimanualCoupling_; }
+
+        /** Queue a solver reference. Enabled references must contain a finite relative pose. */
+        void setBimanualCouplingReference(BimanualCouplingReference reference);
+
         bool dual_arm_ = false;
 
     private:
@@ -213,6 +218,7 @@ namespace ocs2::mobile_manipulator
 
         OptimalControlProblem problem_;
         std::shared_ptr<MobileManipulatorReferenceManager> referenceManagerPtr_;
+        bool hasBimanualCoupling_{false};
         bool hasHomeJointReference_{false};
         bool homeJointReferenceDefaultEnabled_{false};
 

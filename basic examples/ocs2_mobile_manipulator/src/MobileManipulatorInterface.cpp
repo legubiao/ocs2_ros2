@@ -56,6 +56,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "ocs2_mobile_manipulator/ManipulatorModelInfo.h"
 #include "ocs2_mobile_manipulator/MobileManipulatorPreComputation.h"
+#include "ocs2_mobile_manipulator/constraint/BimanualCouplingConstraint.h"
 #include "ocs2_mobile_manipulator/constraint/EndEffectorConstraint.h"
 #include "ocs2_mobile_manipulator/constraint/BodyRelativeConstraint.h"
 #include "ocs2_mobile_manipulator/constraint/HomeJointReferenceConstraint.h"
@@ -223,6 +224,48 @@ namespace ocs2::mobile_manipulator
         // joint limits constraint
         problem_.softConstraintPtr->add("jointLimits",
                                         getJointLimitSoftConstraint(*pinocchioInterfacePtr_, taskFile));
+        bool activateBimanualCoupling = false;
+        loadData::loadPtreeValue(pt, activateBimanualCoupling, "bimanualCoupling.activate", false);
+        if (activateBimanualCoupling)
+        {
+            const auto& model = pinocchioInterfacePtr_->getModel();
+            const auto leftId = model.getBodyId(eeFrame);
+            const auto rightId = model.getBodyId(eeFrame1);
+            const bool dualArmTracking = pt.get<bool>("endEffector.dualArmMode", false) &&
+                                         pt.get<bool>("finalEndEffector.dualArmMode", false);
+            if (dualArmTracking && usePreComputation && leftId < model.frames.size() &&
+                rightId < model.frames.size() && leftId != rightId)
+            {
+                scalar_t muPosition = 5.0;
+                scalar_t muOrientation = 5.0;
+                loadData::loadPtreeValue(pt, muPosition, "bimanualCoupling.muPosition", false);
+                loadData::loadPtreeValue(pt, muOrientation, "bimanualCoupling.muOrientation", false);
+                if (!std::isfinite(muPosition) || !std::isfinite(muOrientation) || muPosition <= 0.0 ||
+                    muOrientation <= 0.0)
+                {
+                    throw std::invalid_argument("Bimanual coupling requires finite positive weights");
+                }
+
+                MobileManipulatorPinocchioMapping mapping(manipulatorModelInfo_);
+                PinocchioEndEffectorKinematics kinematics(*pinocchioInterfacePtr_, mapping, {eeFrame, eeFrame1});
+                auto constraint = std::make_unique<BimanualCouplingConstraint>(
+                    kinematics, [manager = referenceManagerPtr_](scalar_t) {
+                        return manager->getBimanualCouplingReference();
+                    });
+                std::vector<std::unique_ptr<PenaltyBase>> penalties(6);
+                std::generate_n(penalties.begin(), 3, [muPosition] { return std::make_unique<QuadraticPenalty>(muPosition); });
+                std::generate_n(penalties.begin() + 3, 3,
+                                [muOrientation] { return std::make_unique<QuadraticPenalty>(muOrientation); });
+                problem_.stateSoftConstraintPtr->add("bimanualCoupling",
+                    std::make_unique<StateSoftConstraint>(std::move(constraint), std::move(penalties)));
+                hasBimanualCoupling_ = true;
+            }
+            else
+            {
+                std::cerr << " #### Bimanual coupling unavailable: requires dual-arm tracking, two distinct "
+                             "end-effector frames and Pinocchio precomputation.\n";
+            }
+        }
         // end-effector state constraint
         problem_.stateSoftConstraintPtr->add("endEffector", getEndEffectorConstraint(
                                                  *pinocchioInterfacePtr_, taskFile, "endEffector",
@@ -925,6 +968,28 @@ namespace ocs2::mobile_manipulator
             qHome(static_cast<Eigen::Index>(i)) = armJoints[i];
         }
         referenceManagerPtr_->setHomeJointReference(qHome);
+    }
+
+    void MobileManipulatorInterface::setBimanualCouplingReference(BimanualCouplingReference reference)
+    {
+        if (!hasBimanualCoupling_)
+        {
+            if (reference.enabled)
+            {
+                throw std::logic_error("Bimanual coupling is unavailable in this configuration");
+            }
+            return;
+        }
+        if (reference.enabled)
+        {
+            const auto orientationNorm = reference.relativeOrientation.coeffs().stableNorm();
+            if (!reference.relativePosition.allFinite() || !std::isfinite(orientationNorm) || orientationNorm <= 0.0)
+            {
+                throw std::invalid_argument("Bimanual coupling requires a finite relative pose and nonzero quaternion");
+            }
+            reference.relativeOrientation.coeffs() /= orientationNorm;
+        }
+        referenceManagerPtr_->setBimanualCouplingReference(std::move(reference));
     }
 
     void MobileManipulatorInterface::setHomeJointReferenceEnabled(bool enabled)
