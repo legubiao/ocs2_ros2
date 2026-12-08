@@ -81,7 +81,7 @@ namespace ocs2::loadData {
      */
     template<typename T>
     void loadPtreeValue(const boost::property_tree::ptree &pt, T &value, const std::string &name,
-                        bool verbose, long printWidth = 80) {
+                        bool verbose = true, long printWidth = 80) {
         bool updated = true;
 
         try {
