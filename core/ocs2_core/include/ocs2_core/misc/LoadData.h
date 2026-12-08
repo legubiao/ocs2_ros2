@@ -31,11 +31,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <Eigen/Dense>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include <boost/property_tree/info_parser.hpp>
 #include <boost/property_tree/ptree.hpp>
+
+#include <ocs2_core/misc/Log.h>
 
 
 namespace ocs2::loadData {
@@ -87,9 +90,11 @@ namespace ocs2::loadData {
             updated = false;
         }
 
-        if (verbose) {
+        if (verbose && ::ocs2::log::shouldLog(::ocs2::log::SeverityLevel::DEBUG, "ocs2.config")) {
             const std::string nameString = name.substr(name.find_last_of('.') + 1);
-            printValue(std::cerr, value, nameString, updated, printWidth);
+            std::ostringstream os;
+            printValue(os, value, nameString, updated, printWidth);
+            OCS2_CH_DEBUG("ocs2.config") << os.str();
         }
     }
 
@@ -168,7 +173,8 @@ namespace ocs2::loadData {
                 "[loadEigenMatrix] Could not load matrix \"" + matrixName + "\" from file \"" + filename + "\".");
         }
         if (numFailed > 0) {
-            std::cerr << "WARNING: Loaded at least one default value in matrix: \"" + matrixName + "\"\n";
+            OCS2_CH_DEBUG("ocs2.config")
+                << "Loaded at least one default value in matrix: \"" << matrixName << "\"";
         }
     }
 
@@ -196,15 +202,20 @@ namespace ocs2::loadData {
         } // end of while loop
 
         // display
-        if (verbose) {
-            std::cerr << " #### '" << topicName << "': {";
+        if (verbose && ::ocs2::log::shouldLog(::ocs2::log::SeverityLevel::DEBUG, "ocs2.config")) {
+            ::ocs2::log::LogStream logStream(::ocs2::log::SeverityLevel::DEBUG, "ocs2.config");
+            auto& os = logStream.stream();
+            os << " #### '" << topicName << "': {";
             if (vectorSize == 0) {
-                std::cerr << " }\n";
+                os << " }";
             } else {
                 for (size_t i = 0; i < vectorSize; i++) {
-                    std::cerr << loadVector[i] << ", ";
+                    if (i > 0) {
+                        os << ", ";
+                    }
+                    os << loadVector[i];
                 }
-                std::cerr << "\b\b}\n";
+                os << "}";
             }
         }
     }

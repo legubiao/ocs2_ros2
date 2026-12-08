@@ -63,6 +63,7 @@ namespace ocs2::mobile_manipulator
         std::string eeFrame;
         std::string eeFrame1;
         std::optional<bool> recompileLibraries;
+        bool verbose = true;
     };
 
     /**
@@ -258,5 +259,6 @@ namespace ocs2::mobile_manipulator
         bool joint67CouplingEnabled_ = false;
 
         vector_t initialState_;
+        bool verbose_{true};
     };
 }

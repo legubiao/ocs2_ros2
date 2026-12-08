@@ -32,9 +32,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <pthread.h>
 #include <sched.h>
 
-#include <iostream>
+#include <atomic>
 #include <thread>
 #include <vector>
+
+#include <ocs2_core/misc/Log.h>
 
 namespace ocs2 {
 
@@ -50,9 +52,12 @@ inline void setThreadPriority(int priority, pthread_t thread) {
 
   if (priority != 0) {
     if (pthread_setschedparam(thread, SCHED_FIFO, &sched) != 0) {
-      std::cerr << "WARNING: Failed to set threads priority (one possible reason could be "
-                   "that the user and the group permissions are not set properly.)"
-                << std::endl;
+      static std::atomic<bool> warned{false};
+      if (!warned.exchange(true)) {
+        OCS2_CH_WARN("ocs2.thread")
+            << "Failed to set thread priority (SCHED_FIFO): insufficient permissions; "
+               "continuing with default priority.";
+      }
     }
   }
 }
@@ -96,7 +101,7 @@ inline void setThreadCpuAffinity(pthread_t thread, const std::vector<int>& cpus)
     return;
   }
   if (pthread_setaffinity_np(thread, sizeof(set), &set) != 0) {
-    std::cerr << "WARNING: Failed to set thread CPU affinity\n";
+    OCS2_CH_WARN("ocs2.thread") << "Failed to set thread CPU affinity";
   }
 }
 

@@ -33,6 +33,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <boost/property_tree/ptree.hpp>
 
 #include <ocs2_core/misc/LoadData.h>
+#include <ocs2_core/misc/Log.h>
 
 
 namespace ocs2::rollout {
@@ -43,8 +44,9 @@ namespace ocs2::rollout {
         Settings settings;
 
         if (verbose) {
-            std::cerr << "\n #### Rollout Settings: ";
-            std::cerr << "\n #### =============================================================================\n";
+            OCS2_CH_DEBUG("ocs2.config")
+                << "\n #### Rollout Settings:\n"
+                << " #### =============================================================================";
         }
 
         loadData::loadPtreeValue(pt, settings.absTolODE, fieldName + ".AbsTolODE", verbose);
@@ -71,8 +73,8 @@ namespace ocs2::rollout {
                                  fieldName + ".useTrajectorySpreadingController", verbose);
 
         if (verbose) {
-            std::cerr << " #### =============================================================================" <<
-                    std::endl;
+            OCS2_CH_DEBUG("ocs2.config")
+                << " #### =============================================================================";
         }
 
         return settings;

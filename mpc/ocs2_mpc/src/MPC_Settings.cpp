@@ -33,6 +33,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <boost/property_tree/ptree.hpp>
 
 #include <ocs2_core/misc/LoadData.h>
+#include <ocs2_core/misc/Log.h>
 
 namespace ocs2::mpc {
     Settings loadSettings(const std::string &filename, const std::string &fieldName, bool verbose) {
@@ -42,8 +43,9 @@ namespace ocs2::mpc {
         Settings settings;
 
         if (verbose) {
-            std::cerr << "\n #### MPC Settings:";
-            std::cerr << "\n #### =============================================================================\n";
+            OCS2_CH_DEBUG("ocs2.config")
+                << "\n #### MPC Settings:\n"
+                << " #### =============================================================================";
         }
 
         loadData::loadPtreeValue(pt, settings.timeHorizon_, fieldName + ".timeHorizon", verbose);
@@ -56,8 +58,8 @@ namespace ocs2::mpc {
         loadData::loadPtreeValue(pt, settings.mrtDesiredFrequency_, fieldName + ".mrtDesiredFrequency", verbose);
 
         if (verbose) {
-            std::cerr << " #### =============================================================================" <<
-                    std::endl;
+            OCS2_CH_DEBUG("ocs2.config")
+                << " #### =============================================================================";
         }
 
         return settings;

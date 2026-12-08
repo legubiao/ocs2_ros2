@@ -46,6 +46,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <ocs2_core/initialization/DefaultInitializer.h>
 #include <ocs2_core/misc/LoadData.h>
 #include <ocs2_core/misc/LoadStdVectorOfPair.h>
+#include <ocs2_core/misc/Log.h>
 #include <ocs2_core/penalties/Penalties.h>
 #include <ocs2_core/soft_constraint/StateInputSoftBoxConstraint.h>
 #include <ocs2_core/soft_constraint/StateSoftConstraint.h>
@@ -83,12 +84,16 @@ namespace ocs2::mobile_manipulator
                                                            const std::string& libraryFolder,
                                                            const std::string& urdfFile,
                                                            const FrameOverrides& frameOverrides)
+        : verbose_(frameOverrides.verbose)
     {
         // check that task file exists
         boost::filesystem::path taskFilePath(taskFile);
         if (boost::filesystem::exists(taskFilePath))
         {
-            std::cerr << "[MobileManipulatorInterface] Loading task file: " << taskFilePath << std::endl;
+            if (verbose_)
+            {
+                OCS2_CH_DEBUG("ocs2.interface") << "Loading task file: " << taskFilePath;
+            }
         }
         else
         {
@@ -99,7 +104,11 @@ namespace ocs2::mobile_manipulator
         boost::filesystem::path urdfFilePath(urdfFile);
         if (boost::filesystem::exists(urdfFilePath))
         {
-            std::cerr << "[MobileManipulatorInterface] Loading Pinocchio model from: " << urdfFilePath << std::endl;
+            if (verbose_)
+            {
+                OCS2_CH_DEBUG("ocs2.interface")
+                    << "Loading Pinocchio model from: " << urdfFilePath;
+            }
         }
         else
         {
@@ -109,7 +118,11 @@ namespace ocs2::mobile_manipulator
         // create library folder if it does not exist
         boost::filesystem::path libraryFolderPath(libraryFolder);
         boost::filesystem::create_directories(libraryFolderPath);
-        std::cerr << "[MobileManipulatorInterface] Generated library path: " << libraryFolderPath << std::endl;
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.interface")
+                << "Generated library path: " << libraryFolderPath;
+        }
 
         // read the task file
         boost::property_tree::ptree pt;
@@ -141,25 +154,32 @@ namespace ocs2::mobile_manipulator
             eeFrame1 = frameOverrides.eeFrame1;
         }
 
-        std::cerr << "\n #### Model Information:";
-        std::cerr << "\n #### =============================================================================\n";
-        std::cerr << "\n #### model_information.manipulatorModelType: " << static_cast<int>(modelType);
-        std::cerr << "\n #### model_information.removeJoints: ";
-        for (const auto& name : removeJointNames)
+        if (verbose_ && ::ocs2::log::shouldLog(::ocs2::log::SeverityLevel::DEBUG, "ocs2.interface"))
         {
-            std::cerr << "\"" << name << "\" ";
+            ::ocs2::log::LogStream logStream(::ocs2::log::SeverityLevel::DEBUG, "ocs2.interface");
+            auto& os = logStream.stream();
+            os << "\n #### Model Information:"
+               << "\n #### =============================================================================\n"
+               << "\n #### model_information.manipulatorModelType: " << static_cast<int>(modelType)
+               << "\n #### model_information.removeJoints: ";
+            for (const auto& name : removeJointNames)
+            {
+                os << "\"" << name << "\" ";
+            }
+            os << "\n #### Note: All mimic joints will be automatically detected and removed"
+               << "\n #### model_information.baseFrame: \"" << baseFrame << "\""
+               << "\n #### model_information.eeFrame (left): \"" << eeFrame << "\""
+               << "\n #### model_information.eeFrame1 (right): \"" << eeFrame1 << "\"\n"
+               << " #### =============================================================================";
         }
-        std::cerr << "\n #### Note: All mimic joints will be automatically detected and removed";
-        std::cerr << "\n #### model_information.baseFrame: \"" << baseFrame << "\"";
-        std::cerr << "\n #### model_information.eeFrame (left): \"" << eeFrame << "\"";
-        std::cerr << "\n #### model_information.eeFrame1 (right): \"" << eeFrame1 << "\"" << std::endl;
-        std::cerr << " #### =============================================================================" <<
-            std::endl;
 
         // create pinocchio interface
         pinocchioInterfacePtr_ = std::make_unique<PinocchioInterface>(
             createPinocchioInterface(urdfFile, modelType, removeJointNames));
-        std::cerr << *pinocchioInterfacePtr_;
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.model") << *pinocchioInterfacePtr_;
+        }
 
         // ManipulatorModelInfo
         manipulatorModelInfo_ = createManipulatorModelInfo(
@@ -167,17 +187,29 @@ namespace ocs2::mobile_manipulator
 
         bool usePreComputation = true;
         bool recompileLibraries = true;
-        std::cerr << "\n #### Model Settings:";
-        std::cerr << "\n #### =============================================================================\n";
-        loadData::loadPtreeValue(pt, usePreComputation, "model_settings.usePreComputation", true);
-        loadData::loadPtreeValue(pt, recompileLibraries, "model_settings.recompileLibraries", true);
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.interface")
+                << "\n #### Model Settings:"
+                << "\n #### =============================================================================";
+        }
+        loadData::loadPtreeValue(pt, usePreComputation, "model_settings.usePreComputation", verbose_);
+        loadData::loadPtreeValue(pt, recompileLibraries, "model_settings.recompileLibraries", verbose_);
         if (frameOverrides.recompileLibraries.has_value())
         {
             recompileLibraries = *frameOverrides.recompileLibraries;
-            std::cerr << " #### model_settings.recompileLibraries override: "
-                      << (recompileLibraries ? "true" : "false") << "\n";
+            if (verbose_)
+            {
+                OCS2_CH_DEBUG("ocs2.interface")
+                    << " #### model_settings.recompileLibraries override: "
+                    << (recompileLibraries ? "true" : "false");
+            }
         }
-        std::cerr << " #### =============================================================================\n";
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.interface")
+                << " #### =============================================================================";
+        }
 
         // Default initial state
         initialState_.setZero(manipulatorModelInfo_.stateDim);
@@ -198,17 +230,23 @@ namespace ocs2::mobile_manipulator
         loadData::loadEigenMatrix(taskFile, "initialState.arm", initialArmState);
         initialState_.tail(armStateDim) = initialArmState;
 
-        std::cerr << "Initial State:   " << initialState_.transpose() << std::endl;
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.interface") << "Initial State:   " << initialState_.transpose();
+        }
 
         // DDP-MPC settings
-        ddpSettings_ = ddp::loadSettings(taskFile, "ddp");
-        mpcSettings_ = mpc::loadSettings(taskFile, "mpc");
+        ddpSettings_ = ddp::loadSettings(taskFile, "ddp", verbose_);
+        mpcSettings_ = mpc::loadSettings(taskFile, "mpc", verbose_);
 
         // SQP settings (optional, will use defaults if not present)
         try {
-            sqpSettings_ = sqp::loadSettings(taskFile, "sqp");
+            sqpSettings_ = sqp::loadSettings(taskFile, "sqp", verbose_);
         } catch (const std::exception& e) {
-            std::cerr << " #### SQP settings not found in task file, using defaults.\n";
+            if (verbose_)
+            {
+                OCS2_CH_DEBUG("ocs2.interface") << " #### SQP settings not found in task file, using defaults.";
+            }
         }
 
         // Reference Manager (HOME joint soft-reference state lives here)
@@ -262,8 +300,9 @@ namespace ocs2::mobile_manipulator
             }
             else
             {
-                std::cerr << " #### Bimanual coupling unavailable: requires dual-arm tracking, two distinct "
-                             "end-effector frames and Pinocchio precomputation.\n";
+                OCS2_CH_WARN("ocs2.interface")
+                    << " #### Bimanual coupling unavailable: requires dual-arm tracking, two distinct "
+                       "end-effector frames and Pinocchio precomputation.";
             }
         }
         // end-effector state constraint
@@ -275,7 +314,7 @@ namespace ocs2::mobile_manipulator
                                                  usePreComputation, libraryFolder, recompileLibraries));
         // self-collision avoidance constraint
         selfCollisionEnabled_ = true;
-        loadData::loadPtreeValue(pt, selfCollisionEnabled_, "selfCollision.activate", true);
+        loadData::loadPtreeValue(pt, selfCollisionEnabled_, "selfCollision.activate", verbose_);
         if (selfCollisionEnabled_)
         {
             problem_.stateSoftConstraintPtr->add(
@@ -377,7 +416,7 @@ namespace ocs2::mobile_manipulator
         }
 
         // Rollout
-        const auto rolloutSettings = rollout::loadSettings(taskFile, "rollout");
+        const auto rolloutSettings = rollout::loadSettings(taskFile, "rollout", verbose_);
         rolloutPtr_ = std::make_unique<TimeTriggeredRollout>(*problem_.dynamicsPtr, rolloutSettings);
 
         // Initialization
@@ -406,10 +445,14 @@ namespace ocs2::mobile_manipulator
         loadData::loadEigenMatrix(taskFile, "inputCost.R.arm", R_arm);
         R.bottomRightCorner(armStateDim, armStateDim) = R_arm;
 
-        std::cerr << "\n #### Input Cost Settings: ";
-        std::cerr << "\n #### =============================================================================\n";
-        std::cerr << "inputCost.R:  \n" << R << '\n';
-        std::cerr << " #### =============================================================================\n";
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.interface")
+                << "\n #### Input Cost Settings:"
+                << "\n #### =============================================================================\n"
+                << "inputCost.R:  \n" << R << '\n'
+                << " #### =============================================================================";
+        }
 
         return std::make_unique<QuadraticInputCost>(std::move(R), manipulatorModelInfo_.stateDim);
     }
@@ -426,17 +469,25 @@ namespace ocs2::mobile_manipulator
 
         boost::property_tree::ptree pt;
         boost::property_tree::read_info(taskFile, pt);
-        std::cerr << "\n #### " << prefix << " Settings: ";
-        std::cerr << "\n #### =============================================================================\n";
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.interface")
+                << "\n #### " << prefix << " Settings:"
+                << "\n #### =============================================================================";
+        }
 
         // Read dual-arm mode configuration, default to false (single-arm mode)
         loadData::loadPtreeValue(pt, dual_arm_, prefix + ".dualArmMode", false);
 
-        loadData::loadPtreeValue(pt, muPosition, prefix + ".muPosition", true);
-        loadData::loadPtreeValue(pt, muOrientation, prefix + ".muOrientation", true);
+        loadData::loadPtreeValue(pt, muPosition, prefix + ".muPosition", verbose_);
+        loadData::loadPtreeValue(pt, muOrientation, prefix + ".muOrientation", verbose_);
 
-        std::cerr << " #### Dual arm mode: " << (dual_arm_ ? "enabled" : "disabled") << std::endl;
-        std::cerr << " #### =============================================================================\n";
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.interface")
+                << " #### Dual arm mode: " << (dual_arm_ ? "enabled" : "disabled") << '\n'
+                << " #### =============================================================================";
+        }
 
         if (referenceManagerPtr_ == nullptr)
         {
@@ -560,14 +611,18 @@ namespace ocs2::mobile_manipulator
 
         boost::property_tree::ptree pt;
         boost::property_tree::read_info(taskFile, pt);
-        std::cerr << "\n #### SelfCollision Settings: ";
-        std::cerr << "\n #### =============================================================================\n";
-        loadData::loadPtreeValue(pt, mu, prefix + ".mu", true);
-        loadData::loadPtreeValue(pt, delta, prefix + ".delta", true);
-        loadData::loadPtreeValue(pt, minimumDistance, prefix + ".minimumDistance", true);
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.interface")
+                << "\n #### SelfCollision Settings:"
+                << "\n #### =============================================================================";
+        }
+        loadData::loadPtreeValue(pt, mu, prefix + ".mu", verbose_);
+        loadData::loadPtreeValue(pt, delta, prefix + ".delta", verbose_);
+        loadData::loadPtreeValue(pt, minimumDistance, prefix + ".minimumDistance", verbose_);
         loadData::loadPtreeValue(pt, activationDistance, prefix + ".activationDistance", false);
-        loadData::loadStdVectorOfPair(taskFile, prefix + ".collisionObjectPairs", collisionObjectPairs, true);
-        loadData::loadStdVectorOfPair(taskFile, prefix + ".collisionLinkPairs", collisionLinkPairs, true);
+        loadData::loadStdVectorOfPair(taskFile, prefix + ".collisionObjectPairs", collisionObjectPairs, verbose_);
+        loadData::loadStdVectorOfPair(taskFile, prefix + ".collisionLinkPairs", collisionLinkPairs, verbose_);
         
         // If activationDistance not specified, default to 5 * minimumDistance
         if (activationDistance < 0.0) {
@@ -576,16 +631,23 @@ namespace ocs2::mobile_manipulator
         // Store distances for visualization and collision detection
         selfCollisionMinimumDistance_ = minimumDistance;
         selfCollisionActivationDistance_ = activationDistance;
-        std::cerr << " #### minimumDistance: " << minimumDistance << " (minimum allowed distance)\n";
-        std::cerr << " #### activationDistance: " << activationDistance << " (penalty only active when distance < this value)\n";
-        std::cerr << " #### =============================================================================\n";
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.interface")
+                << " #### minimumDistance: " << minimumDistance << " (minimum allowed distance)\n"
+                << " #### activationDistance: " << activationDistance << " (penalty only active when distance < this value)\n"
+                << " #### =============================================================================";
+        }
 
         // Create geometry interface (also stored for environment collision to reuse)
         pinocchioGeometryInterfacePtr_ = std::make_unique<PinocchioGeometryInterface>(
             pinocchioInterface, urdfFile, collisionLinkPairs, collisionObjectPairs);
 
         const size_t numCollisionPairs = pinocchioGeometryInterfacePtr_->getNumCollisionPairs();
-        std::cerr << "SelfCollision: Testing for " << numCollisionPairs << " collision pairs\n";
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.interface") << "SelfCollision: Testing for " << numCollisionPairs << " collision pairs";
+        }
 
         std::unique_ptr<StateConstraint> constraint;
         if (usePreComputation)
@@ -623,7 +685,7 @@ namespace ocs2::mobile_manipulator
         boost::property_tree::read_info(taskFile, pt);
 
         bool activateJointPositionLimit = true;
-        loadData::loadPtreeValue(pt, activateJointPositionLimit, "jointPositionLimits.activate", true);
+        loadData::loadPtreeValue(pt, activateJointPositionLimit, "jointPositionLimits.activate", verbose_);
 
         const int baseStateDim = manipulatorModelInfo_.stateDim - manipulatorModelInfo_.armDim;
         const int armStateDim = manipulatorModelInfo_.armDim;
@@ -642,13 +704,21 @@ namespace ocs2::mobile_manipulator
             const vector_t lowerBound = model.lowerPositionLimit.tail(armStateDim);
             const vector_t upperBound = model.upperPositionLimit.tail(armStateDim);
 
-            std::cerr << "\n #### JointPositionLimits Settings: ";
-            std::cerr << "\n #### =============================================================================\n";
-            std::cerr << " #### lowerBound: " << lowerBound.transpose() << '\n';
-            std::cerr << " #### upperBound: " << upperBound.transpose() << '\n';
-            loadData::loadPtreeValue(pt, muPositionLimits, "jointPositionLimits.mu", true);
-            loadData::loadPtreeValue(pt, deltaPositionLimits, "jointPositionLimits.delta", true);
-            std::cerr << " #### =============================================================================\n";
+            if (verbose_)
+            {
+                OCS2_CH_DEBUG("ocs2.interface")
+                    << "\n #### JointPositionLimits Settings:"
+                    << "\n #### =============================================================================\n"
+                    << " #### lowerBound: " << lowerBound.transpose() << '\n'
+                    << " #### upperBound: " << upperBound.transpose();
+            }
+            loadData::loadPtreeValue(pt, muPositionLimits, "jointPositionLimits.mu", verbose_);
+            loadData::loadPtreeValue(pt, deltaPositionLimits, "jointPositionLimits.delta", verbose_);
+            if (verbose_)
+            {
+                OCS2_CH_DEBUG("ocs2.interface")
+                    << " #### =============================================================================";
+            }
 
             stateLimits.reserve(armStateDim);
             for (int i = 0; i < armStateDim; ++i)
@@ -695,13 +765,21 @@ namespace ocs2::mobile_manipulator
             lowerBound.tail(armInputDim) = lowerBoundArm;
             upperBound.tail(armInputDim) = upperBoundArm;
 
-            std::cerr << "\n #### JointVelocityLimits Settings: ";
-            std::cerr << "\n #### =============================================================================\n";
-            std::cerr << " #### 'lowerBound':  " << lowerBound.transpose() << std::endl;
-            std::cerr << " #### 'upperBound':  " << upperBound.transpose() << std::endl;
-            loadData::loadPtreeValue(pt, muVelocityLimits, "jointVelocityLimits.mu", true);
-            loadData::loadPtreeValue(pt, deltaVelocityLimits, "jointVelocityLimits.delta", true);
-            std::cerr << " #### =============================================================================\n";
+            if (verbose_)
+            {
+                OCS2_CH_DEBUG("ocs2.interface")
+                    << "\n #### JointVelocityLimits Settings:"
+                    << "\n #### =============================================================================\n"
+                    << " #### 'lowerBound':  " << lowerBound.transpose() << '\n'
+                    << " #### 'upperBound':  " << upperBound.transpose();
+            }
+            loadData::loadPtreeValue(pt, muVelocityLimits, "jointVelocityLimits.mu", verbose_);
+            loadData::loadPtreeValue(pt, deltaVelocityLimits, "jointVelocityLimits.delta", verbose_);
+            if (verbose_)
+            {
+                OCS2_CH_DEBUG("ocs2.interface")
+                    << " #### =============================================================================";
+            }
 
             inputLimits.reserve(manipulatorModelInfo_.inputDim);
             for (int i = 0; i < manipulatorModelInfo_.inputDim; ++i)
@@ -736,18 +814,18 @@ namespace ocs2::mobile_manipulator
         Joint67CouplingConstraint::Config config;
         scalar_t penaltyWeight = 50.0;
         scalar_t penaltyActivationDeg = 3.0;
-        loadData::loadPtreeValue(pt, config.j6LimitDeg, prefix + ".j6LimitDeg", true);
-        loadData::loadPtreeValue(pt, config.j7LimitDeg, prefix + ".j7LimitDeg", true);
+        loadData::loadPtreeValue(pt, config.j6LimitDeg, prefix + ".j6LimitDeg", verbose_);
+        loadData::loadPtreeValue(pt, config.j7LimitDeg, prefix + ".j7LimitDeg", verbose_);
         loadData::loadPtreeValue(pt, config.diagonalLimitDeg,
-                                 prefix + ".diagonalLimitDeg", true);
+                                 prefix + ".diagonalLimitDeg", verbose_);
         loadData::loadPtreeValue(pt, config.diagonalSlope,
-                                 prefix + ".slope", true);
-        loadData::loadPtreeValue(pt, config.smoothTauDeg, prefix + ".smoothTauDeg", true);
+                                 prefix + ".slope", verbose_);
+        loadData::loadPtreeValue(pt, config.smoothTauDeg, prefix + ".smoothTauDeg", verbose_);
         loadData::loadPtreeValue(pt, config.safetyMarginDeg,
-                                 prefix + ".safetyMarginDeg", true);
-        loadData::loadPtreeValue(pt, penaltyWeight, prefix + ".penaltyWeight", true);
+                                 prefix + ".safetyMarginDeg", verbose_);
+        loadData::loadPtreeValue(pt, penaltyWeight, prefix + ".penaltyWeight", verbose_);
         loadData::loadPtreeValue(pt, penaltyActivationDeg,
-                                 prefix + ".penaltyActivationDeg", true);
+                                 prefix + ".penaltyActivationDeg", verbose_);
         if (!std::isfinite(penaltyWeight) || penaltyWeight <= 0.0 ||
             !std::isfinite(penaltyActivationDeg) || penaltyActivationDeg < 0.0)
         {
@@ -786,8 +864,12 @@ namespace ocs2::mobile_manipulator
                     " j6Index/j7Index is outside armDim");
             }
             auto arm = makeArm(baseStateDim + j6Index, baseStateDim + j7Index);
-            std::cerr << " ####   " << side << ": J6/J7 state indices "
-                      << arm.j6StateIndex << "/" << arm.j7StateIndex << '\n';
+            if (verbose_)
+            {
+                OCS2_CH_DEBUG("ocs2.interface")
+                    << " ####   " << side << ": J6/J7 state indices "
+                    << arm.j6StateIndex << "/" << arm.j7StateIndex;
+            }
             return arm;
         };
 
@@ -812,16 +894,20 @@ namespace ocs2::mobile_manipulator
                 arms.push_back(makeArm(baseStateDim + 12, baseStateDim + 13));
             }
         }
-        std::cerr << " #### Joint67Coupling: J6=" << config.j6LimitDeg
-                  << "deg J7=" << config.j7LimitDeg
-                  << "deg diagonal=" << config.diagonalSlope << "*|J6|+|J7|<="
-                  << config.diagonalLimitDeg << "deg"
-                  << " smoothTau=" << config.smoothTauDeg << "deg"
-                  << " safetyMargin=" << config.safetyMarginDeg << "deg"
-                  << " penaltyWeight=" << penaltyWeight
-                  << " penaltyActivation=" << penaltyActivationDeg << "deg"
-                  << " arms=" << arms.size() << '\n';
-        std::cerr << " #### =============================================================================\n";
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.interface")
+                << " #### Joint67Coupling: J6=" << config.j6LimitDeg
+                << "deg J7=" << config.j7LimitDeg
+                << "deg diagonal=" << config.diagonalSlope << "*|J6|+|J7|<="
+                << config.diagonalLimitDeg << "deg"
+                << " smoothTau=" << config.smoothTauDeg << "deg"
+                << " safetyMargin=" << config.safetyMarginDeg << "deg"
+                << " penaltyWeight=" << penaltyWeight
+                << " penaltyActivation=" << penaltyActivationDeg << "deg"
+                << " arms=" << arms.size() << '\n'
+                << " #### =============================================================================";
+        }
 
         if (arms.empty())
         {
@@ -914,8 +1000,9 @@ namespace ocs2::mobile_manipulator
         }
         if (trackedArmIndices.empty())
         {
-            std::cerr << "[MobileManipulatorInterface] homeJointReference.activate=true but all "
-                         "joints are excluded; skipped.\n";
+            OCS2_CH_WARN("ocs2.interface")
+                << "homeJointReference.activate=true but all "
+                   "joints are excluded; skipped.";
             hasHomeJointReference_ = false;
             homeJointReferenceDefaultEnabled_ = false;
             return nullptr;
@@ -925,22 +1012,26 @@ namespace ocs2::mobile_manipulator
         homeJointReferenceDefaultEnabled_ = activateDefault;
         referenceManagerPtr_->setHomeJointReferenceEnabled(activateDefault);
 
-        std::cerr << " #### HOME joint reference added: tracked=" << trackedArmIndices.size()
-                  << "/" << armDim << " mu=" << mu
-                  << " default=" << (activateDefault ? "ON" : "OFF")
-                  << " exclude=";
-        if (excludeJointIndices.empty())
+        if (verbose_ && ::ocs2::log::shouldLog(::ocs2::log::SeverityLevel::DEBUG, "ocs2.interface"))
         {
-            std::cerr << "(none)";
-        }
-        else
-        {
-            for (const auto index : excludeJointIndices)
+            ::ocs2::log::LogStream logStream(::ocs2::log::SeverityLevel::DEBUG, "ocs2.interface");
+            auto& os = logStream.stream();
+            os << " #### HOME joint reference added: tracked=" << trackedArmIndices.size()
+               << "/" << armDim << " mu=" << mu
+               << " default=" << (activateDefault ? "ON" : "OFF")
+               << " exclude=";
+            if (excludeJointIndices.empty())
             {
-                std::cerr << " " << index;
+                os << "(none)";
+            }
+            else
+            {
+                for (const auto index : excludeJointIndices)
+                {
+                    os << " " << index;
+                }
             }
         }
-        std::cerr << "\n";
 
         auto constraint = std::make_unique<HomeJointReferenceConstraint>(
             *referenceManagerPtr_, baseStateDim, std::move(trackedArmIndices));
@@ -1013,8 +1104,12 @@ namespace ocs2::mobile_manipulator
     {
         boost::property_tree::ptree pt;
         boost::property_tree::read_info(taskFile, pt);
-        std::cerr << "\n #### " << prefix << " Settings: ";
-        std::cerr << "\n #### =============================================================================\n";
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.interface")
+                << "\n #### " << prefix << " Settings:"
+                << "\n #### =============================================================================";
+        }
 
         // Read configuration parameters
         std::string bodyLinkName = "base_link"; // default link name
@@ -1037,16 +1132,18 @@ namespace ocs2::mobile_manipulator
         loadData::loadPtreeValue(pt, muPositionX, prefix + ".muPositionX", false);
         loadData::loadPtreeValue(pt, muPositionY, prefix + ".muPositionY", false);
 
-        std::cerr << " #### Body link name: " << bodyLinkName << std::endl;
-        std::cerr << " #### Roll tolerance: " << rollTolerance << " rad (" << (rollTolerance * 180.0 / M_PI) << " deg)"
-            << std::endl;
-        std::cerr << " #### Pitch tolerance: " << pitchTolerance << " rad (" << (pitchTolerance * 180.0 / M_PI) <<
-            " deg)" << std::endl;
-        std::cerr << " #### Roll penalty weight: " << muRoll << std::endl;
-        std::cerr << " #### Pitch penalty weight: " << muPitch << std::endl;
-        std::cerr << " #### X position penalty weight: " << muPositionX << std::endl;
-        std::cerr << " #### Y position penalty weight: " << muPositionY << std::endl;
-        std::cerr << " #### =============================================================================\n";
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.interface")
+                << " #### Body link name: " << bodyLinkName << '\n'
+                << " #### Roll tolerance: " << rollTolerance << " rad (" << (rollTolerance * 180.0 / M_PI) << " deg)\n"
+                << " #### Pitch tolerance: " << pitchTolerance << " rad (" << (pitchTolerance * 180.0 / M_PI) << " deg)\n"
+                << " #### Roll penalty weight: " << muRoll << '\n'
+                << " #### Pitch penalty weight: " << muPitch << '\n'
+                << " #### X position penalty weight: " << muPositionX << '\n'
+                << " #### Y position penalty weight: " << muPositionY << '\n'
+                << " #### =============================================================================";
+        }
 
         // Create the body relative constraint using our specialized BodyRelativeConstraint
         std::unique_ptr<StateConstraint> constraint;
@@ -1122,13 +1219,17 @@ namespace ocs2::mobile_manipulator
 
         boost::property_tree::ptree pt;
         boost::property_tree::read_info(taskFile, pt);
-        std::cerr << "\n #### EnvironmentCollision Settings: ";
-        std::cerr << "\n #### =============================================================================\n";
-        loadData::loadPtreeValue(pt, mu, prefix + ".mu", true);
-        loadData::loadPtreeValue(pt, delta, prefix + ".delta", true);
-        loadData::loadPtreeValue(pt, minimumDistance, prefix + ".minimumDistance", true);
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.interface")
+                << "\n #### EnvironmentCollision Settings:"
+                << "\n #### =============================================================================";
+        }
+        loadData::loadPtreeValue(pt, mu, prefix + ".mu", verbose_);
+        loadData::loadPtreeValue(pt, delta, prefix + ".delta", verbose_);
+        loadData::loadPtreeValue(pt, minimumDistance, prefix + ".minimumDistance", verbose_);
         loadData::loadPtreeValue(pt, activationDistance, prefix + ".activationDistance", false);
-        loadData::loadStdVector<std::string>(taskFile, prefix + ".collisionLinks", collisionLinks, true);
+        loadData::loadStdVector<std::string>(taskFile, prefix + ".collisionLinks", collisionLinks, verbose_);
 
         // If activationDistance not specified, default to 5 * minimumDistance
         if (activationDistance < 0.0) {
@@ -1139,15 +1240,20 @@ namespace ocs2::mobile_manipulator
         envCollisionMinimumDistance_ = minimumDistance;
         envCollisionActivationDistance_ = activationDistance;
 
-        std::cerr << " #### minimumDistance: " << minimumDistance << " (minimum allowed distance)\n";
-        std::cerr << " #### activationDistance: " << activationDistance << " (penalty only active when distance < this value)\n";
-        std::cerr << " #### collisionLinks: [";
-        for (size_t i = 0; i < collisionLinks.size(); ++i) {
-            std::cerr << collisionLinks[i];
-            if (i < collisionLinks.size() - 1) std::cerr << ", ";
+        if (verbose_ && ::ocs2::log::shouldLog(::ocs2::log::SeverityLevel::DEBUG, "ocs2.interface"))
+        {
+            ::ocs2::log::LogStream logStream(::ocs2::log::SeverityLevel::DEBUG, "ocs2.interface");
+            auto& os = logStream.stream();
+            os << " #### minimumDistance: " << minimumDistance << " (minimum allowed distance)\n"
+               << " #### activationDistance: " << activationDistance << " (penalty only active when distance < this value)\n"
+               << " #### collisionLinks: [";
+            for (size_t i = 0; i < collisionLinks.size(); ++i) {
+                os << collisionLinks[i];
+                if (i < collisionLinks.size() - 1) os << ", ";
+            }
+            os << "]\n"
+               << " #### =============================================================================";
         }
-        std::cerr << "]\n";
-        std::cerr << " #### =============================================================================\n";
 
         // Environment collision requires self-collision to be enabled (for robot geometry model)
         if (!pinocchioGeometryInterfacePtr_) {
@@ -1190,11 +1296,17 @@ namespace ocs2::mobile_manipulator
         const std::string obstaclesKey = prefix + ".obstacles";
         auto obstaclesOpt = pt.get_child_optional(obstaclesKey);
         if (!obstaclesOpt) {
-            std::cerr << " #### No initial obstacles configured.\n";
+            if (verbose_)
+            {
+                OCS2_CH_DEBUG("ocs2.interface") << " #### No initial obstacles configured.";
+            }
             return;
         }
 
-        std::cerr << " #### Loading initial obstacles:\n";
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.interface") << " #### Loading initial obstacles:";
+        }
         int obstacleCount = 0;
 
         for (const auto& obstaclePair : obstaclesOpt.get()) {
@@ -1204,7 +1316,8 @@ namespace ocs2::mobile_manipulator
             // Get obstacle type
             std::string type = obstacleNode.get<std::string>("type", "");
             if (type.empty()) {
-                std::cerr << " ####   Warning: obstacle '" << obstacleName << "' has no type, skipping.\n";
+                OCS2_CH_WARN("ocs2.interface")
+                    << " ####   Warning: obstacle '" << obstacleName << "' has no type, skipping.";
                 continue;
             }
 
@@ -1244,28 +1357,44 @@ namespace ocs2::mobile_manipulator
                     }
                 }
                 envGeomInterfacePtr_->addBox(obstacleName, halfExtents, position, orientation, obsMinDist);
-                std::cerr << " ####   - Box '" << obstacleName << "': halfExtents=(" << halfExtents.transpose() 
-                          << "), pos=(" << position.transpose() << "), minDist=" << obsMinDist << "\n";
+                if (verbose_)
+                {
+                    OCS2_CH_DEBUG("ocs2.interface")
+                        << " ####   - Box '" << obstacleName << "': halfExtents=(" << halfExtents.transpose()
+                        << "), pos=(" << position.transpose() << "), minDist=" << obsMinDist;
+                }
             }
             else if (type == "sphere") {
                 double radius = obstacleNode.get<double>("radius", 0.1);
                 envGeomInterfacePtr_->addSphere(obstacleName, radius, position, obsMinDist);
-                std::cerr << " ####   - Sphere '" << obstacleName << "': radius=" << radius 
-                          << ", pos=(" << position.transpose() << "), minDist=" << obsMinDist << "\n";
+                if (verbose_)
+                {
+                    OCS2_CH_DEBUG("ocs2.interface")
+                        << " ####   - Sphere '" << obstacleName << "': radius=" << radius
+                        << ", pos=(" << position.transpose() << "), minDist=" << obsMinDist;
+                }
             }
             else if (type == "cylinder") {
                 double radius = obstacleNode.get<double>("radius", 0.1);
                 double height = obstacleNode.get<double>("height", 0.2);
                 envGeomInterfacePtr_->addCylinder(obstacleName, radius, height, position, orientation, obsMinDist);
-                std::cerr << " ####   - Cylinder '" << obstacleName << "': radius=" << radius 
-                          << ", height=" << height << ", pos=(" << position.transpose() << "), minDist=" << obsMinDist << "\n";
+                if (verbose_)
+                {
+                    OCS2_CH_DEBUG("ocs2.interface")
+                        << " ####   - Cylinder '" << obstacleName << "': radius=" << radius
+                        << ", height=" << height << ", pos=(" << position.transpose() << "), minDist=" << obsMinDist;
+                }
             }
             else {
-                std::cerr << " ####   Warning: unknown obstacle type '" << type << "' for '" << obstacleName << "'\n";
+                OCS2_CH_WARN("ocs2.interface")
+                    << " ####   Warning: unknown obstacle type '" << type << "' for '" << obstacleName << "'";
                 continue;
             }
             obstacleCount++;
         }
-        std::cerr << " #### Loaded " << obstacleCount << " initial obstacles.\n";
+        if (verbose_)
+        {
+            OCS2_CH_DEBUG("ocs2.interface") << " #### Loaded " << obstacleCount << " initial obstacles.";
+        }
     }
 } // namespace ocs2::mobile_manipulator
