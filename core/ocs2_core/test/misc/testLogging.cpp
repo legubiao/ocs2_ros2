@@ -155,3 +155,57 @@ log
   EXPECT_EQ(settings.logFileSeverity, ocs2::log::SeverityLevel::WARNING);
   EXPECT_EQ(settings.logFileName, "ocs2.log");
 }
+
+TEST(testLogging, channelSinkAndPrefixHierarchy) {
+  struct Captured {
+    ocs2::log::SeverityLevel level;
+    std::string channel;
+    std::string message;
+  };
+  std::vector<Captured> records;
+
+  ocs2::log::clearChannelLevels();
+  ocs2::log::setDefaultLevel(ocs2::log::SeverityLevel::WARNING);
+  ocs2::log::setChannelLevel("ocs2.config", ocs2::log::SeverityLevel::INFO);
+  ocs2::log::setChannelLevel("ocs2.config.ddp", ocs2::log::SeverityLevel::DEBUG);
+
+  ocs2::log::setSink(
+      [&records](ocs2::log::SeverityLevel lvl, std::string_view ch, std::string_view msg) {
+        records.push_back({lvl, std::string(ch), std::string(msg)});
+      });
+
+  int sideEffectCount = 0;
+  auto sideEffect = [&sideEffectCount]() {
+    ++sideEffectCount;
+    return 42;
+  };
+
+  OCS2_CH_INFO("ocs2.model") << "suppressed " << sideEffect();
+  EXPECT_EQ(sideEffectCount, 0);
+
+  OCS2_CH_DEBUG("ocs2.config") << "suppressed " << sideEffect();
+  EXPECT_EQ(sideEffectCount, 0);
+
+  OCS2_CH_INFO("ocs2.config") << "kept info " << sideEffect();
+  OCS2_CH_DEBUG("ocs2.config.ddp") << "kept ddp " << sideEffect();
+  OCS2_CH_WARN("ocs2.model") << "\nkept warn\n";
+  EXPECT_EQ(sideEffectCount, 2);
+
+  ASSERT_EQ(records.size(), 3u);
+  EXPECT_EQ(records[0].level, ocs2::log::SeverityLevel::INFO);
+  EXPECT_EQ(records[0].channel, "ocs2.config");
+  EXPECT_EQ(records[0].message, "kept info 42");
+  EXPECT_EQ(records[1].level, ocs2::log::SeverityLevel::DEBUG);
+  EXPECT_EQ(records[1].channel, "ocs2.config.ddp");
+  EXPECT_EQ(records[1].message, "kept ddp 42");
+  EXPECT_EQ(records[2].level, ocs2::log::SeverityLevel::WARNING);
+  EXPECT_EQ(records[2].channel, "ocs2.model");
+  EXPECT_EQ(records[2].message, "kept warn");
+
+  ocs2::log::resetSink();
+  ocs2::log::clearChannelLevels();
+  ocs2::log::setDefaultLevel(ocs2::log::SeverityLevel::INFO);
+  EXPECT_EQ(ocs2::log::getDefaultLevel(), ocs2::log::SeverityLevel::INFO);
+  EXPECT_FALSE(ocs2::log::shouldLog(ocs2::log::SeverityLevel::DEBUG, "ocs2.interface"));
+  EXPECT_TRUE(ocs2::log::shouldLog(ocs2::log::SeverityLevel::INFO, "ocs2.interface"));
+}

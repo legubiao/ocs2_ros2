@@ -28,6 +28,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
 #include <ocs2_core/automatic_differentiation/CppAdInterface.h>
+#include <ocs2_core/misc/Log.h>
 
 #include <boost/filesystem.hpp>
 #include <memory>
@@ -104,8 +105,9 @@ namespace ocs2
 
         if (verbose)
         {
-            std::cerr << "[CppAdInterface] Compiling Shared Library: "
-                << libraryName_ + tmpName_ + CppAD::cg::system::SystemInfo<>::DYNAMIC_LIB_EXTENSION << std::endl;
+            OCS2_CH_INFO("ocs2.cppad")
+                << "Compiling Shared Library: "
+                << libraryName_ + tmpName_ + CppAD::cg::system::SystemInfo<>::DYNAMIC_LIB_EXTENSION;
         }
 
         // Compile and store the library
@@ -117,9 +119,11 @@ namespace ocs2
         // Rename generated library after loading
         if (verbose)
         {
-            std::cerr << "[CppAdInterface] Renaming " << libraryName_ + tmpName_ + CppAD::cg::system::SystemInfo
-                <>::DYNAMIC_LIB_EXTENSION << " to "
-                << libraryName_ + CppAD::cg::system::SystemInfo<>::DYNAMIC_LIB_EXTENSION << std::endl;
+            OCS2_CH_INFO("ocs2.cppad")
+                << "Renaming "
+                << libraryName_ + tmpName_ + CppAD::cg::system::SystemInfo<>::DYNAMIC_LIB_EXTENSION
+                << " to "
+                << libraryName_ + CppAD::cg::system::SystemInfo<>::DYNAMIC_LIB_EXTENSION;
         }
         boost::filesystem::rename(libraryName_ + tmpName_ + CppAD::cg::system::SystemInfo<>::DYNAMIC_LIB_EXTENSION,
                                   libraryName_ + CppAD::cg::system::SystemInfo<>::DYNAMIC_LIB_EXTENSION);
@@ -130,9 +134,9 @@ namespace ocs2
     {
         if (verbose)
         {
-            std::cerr << "[CppAdInterface] Loading Shared Library: " << libraryName_ + CppAD::cg::system::SystemInfo
-                <>::DYNAMIC_LIB_EXTENSION
-                << std::endl;
+            OCS2_CH_DEBUG("ocs2.cppad")
+                << "Loading Shared Library: "
+                << libraryName_ + CppAD::cg::system::SystemInfo<>::DYNAMIC_LIB_EXTENSION;
         }
         dynamicLib_ = std::make_unique<CppAD::cg::LinuxDynamicLib<scalar_t>>(
             libraryName_ + CppAD::cg::system::SystemInfo<>::DYNAMIC_LIB_EXTENSION);

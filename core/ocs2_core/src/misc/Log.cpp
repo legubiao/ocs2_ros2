@@ -27,8 +27,12 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <iomanip>
 #include <memory>
+#include <mutex>
 #include <unordered_map>
 
 #include <boost/log/core.hpp>
@@ -63,15 +67,27 @@ BOOST_LOG_ATTRIBUTE_KEYWORD(severity, "Severity", SeverityLevel);
 
 const std::string& toString(const SeverityLevel lvl) {
   static const std::unordered_map<SeverityLevel, std::string> severityMap = {
-      {SeverityLevel::DEBUG, "DEBUG"}, {SeverityLevel::INFO, "INFO"}, {SeverityLevel::WARNING, "WARNING"}, {SeverityLevel::ERROR, "ERROR"}};
+      {SeverityLevel::DEBUG, "DEBUG"},
+      {SeverityLevel::INFO, "INFO"},
+      {SeverityLevel::WARNING, "WARNING"},
+      {SeverityLevel::ERROR, "ERROR"},
+      {SeverityLevel::OFF, "OFF"}};
   return severityMap.at(lvl);
 }
 
 
 SeverityLevel fromString(const std::string& severity) {
   static const std::unordered_map<std::string, SeverityLevel> severityMap = {
-      {"DEBUG", SeverityLevel::DEBUG}, {"INFO", SeverityLevel::INFO}, {"WARNING", SeverityLevel::WARNING}, {"ERROR", SeverityLevel::ERROR}};
-  return severityMap.at(severity);
+      {"DEBUG", SeverityLevel::DEBUG},
+      {"INFO", SeverityLevel::INFO},
+      {"WARN", SeverityLevel::WARNING},
+      {"WARNING", SeverityLevel::WARNING},
+      {"ERROR", SeverityLevel::ERROR},
+      {"OFF", SeverityLevel::OFF}};
+  std::string upper = severity;
+  std::transform(upper.begin(), upper.end(), upper.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+  return severityMap.at(upper);
 }
 
 
@@ -175,6 +191,143 @@ void reset() {
 logger_t& getLogger() {
   static logger_t logger;
   return logger;
+}
+
+namespace {
+struct ChannelRegistry {
+  ChannelRegistry() {
+    if (const char* env = std::getenv("OCS2_LOG_LEVEL")) {
+      try {
+        defaultLevel = fromString(env);
+      } catch (const std::exception&) {
+        defaultLevel = SeverityLevel::INFO;
+      }
+    }
+  }
+
+  std::mutex mutex;
+  std::mutex stderrMutex;
+  SeverityLevel defaultLevel = SeverityLevel::INFO;
+  std::unordered_map<std::string, SeverityLevel> channelLevels;
+  SinkFn sink;
+  FilterFn filter;
+};
+
+ChannelRegistry& registry() {
+  static ChannelRegistry reg;
+  return reg;
+}
+}  // namespace
+
+void setSink(SinkFn sink, FilterFn filter) {
+  auto& reg = registry();
+  std::lock_guard<std::mutex> lock(reg.mutex);
+  reg.sink = std::move(sink);
+  reg.filter = std::move(filter);
+}
+
+void resetSink() {
+  auto& reg = registry();
+  std::lock_guard<std::mutex> lock(reg.mutex);
+  reg.sink = nullptr;
+  reg.filter = nullptr;
+}
+
+void setDefaultLevel(SeverityLevel level) {
+  auto& reg = registry();
+  std::lock_guard<std::mutex> lock(reg.mutex);
+  reg.defaultLevel = level;
+}
+
+SeverityLevel getDefaultLevel() {
+  auto& reg = registry();
+  std::lock_guard<std::mutex> lock(reg.mutex);
+  return reg.defaultLevel;
+}
+
+void setChannelLevel(std::string channelPrefix, SeverityLevel level) {
+  auto& reg = registry();
+  std::lock_guard<std::mutex> lock(reg.mutex);
+  reg.channelLevels[std::move(channelPrefix)] = level;
+}
+
+void clearChannelLevels() {
+  auto& reg = registry();
+  std::lock_guard<std::mutex> lock(reg.mutex);
+  reg.channelLevels.clear();
+}
+
+bool shouldLog(SeverityLevel level, std::string_view channel) {
+  if (level == SeverityLevel::OFF) {
+    return false;
+  }
+  auto& reg = registry();
+  FilterFn filter;
+  SeverityLevel effective;
+  {
+    std::lock_guard<std::mutex> lock(reg.mutex);
+    filter = reg.filter;
+    if (!filter) {
+      effective = reg.defaultLevel;
+      size_t bestLen = 0;
+      for (const auto& [prefix, overrideLevel] : reg.channelLevels) {
+        if (channel == prefix ||
+            (channel.size() > prefix.size() &&
+             channel.compare(0, prefix.size(), prefix) == 0 &&
+             channel[prefix.size()] == '.')) {
+          if (prefix.size() >= bestLen) {
+            bestLen = prefix.size();
+            effective = overrideLevel;
+          }
+        }
+      }
+    }
+  }
+  if (filter) {
+    return filter(level, channel);
+  }
+  return static_cast<size_t>(level) >= static_cast<size_t>(effective);
+}
+
+void emit(SeverityLevel level, std::string_view channel, std::string_view message) {
+  if (level == SeverityLevel::OFF) {
+    return;
+  }
+  while (!message.empty() && (message.front() == '\n' || message.front() == '\r')) {
+    message.remove_prefix(1);
+  }
+  while (!message.empty() && (message.back() == '\n' || message.back() == '\r')) {
+    message.remove_suffix(1);
+  }
+  if (message.empty()) {
+    return;
+  }
+
+  auto& reg = registry();
+  SinkFn sink;
+  {
+    std::lock_guard<std::mutex> lock(reg.mutex);
+    sink = reg.sink;
+  }
+  if (sink) {
+    sink(level, channel, message);
+    return;
+  }
+
+  std::lock_guard<std::mutex> errLock(reg.stderrMutex);
+  std::cerr.write(message.data(), static_cast<std::streamsize>(message.size()));
+  std::cerr.put('\n');
+  std::cerr.flush();
+}
+
+LogStream::LogStream(SeverityLevel level, std::string_view channel)
+    : level_(level), channel_(channel) {}
+
+LogStream::~LogStream() {
+  const std::string text = stream_.str();
+  if (!text.empty()) {
+    emit(level_, channel_, text);
+  }
 }
 
 }  // namespace log

@@ -86,7 +86,7 @@ class ModifiedRelaxedBarrierPenalty final : public AugmentedPenaltyBase {
   scalar_t getValue(scalar_t t, scalar_t l, scalar_t h) const override {
     const scalar_t v = vFunc(l, h);
     if (v > config_.relaxation) {
-      return -wFunc(l) * log(1.0 + v);
+      return -wFunc(l) * std::log(1.0 + v);
     } else {
       const scalar_t vDelta = v - config_.relaxation;
       return wFunc(l) * (0.5 * quadCoeff_.c2 * vDelta * vDelta + quadCoeff_.c1 * vDelta + quadCoeff_.c0);
@@ -135,7 +135,7 @@ class ModifiedRelaxedBarrierPenalty final : public AugmentedPenaltyBase {
     QuadCoeff(const Config& config) {
       c2 = 1.0 / std::pow(1.0 + config.relaxation, 2);
       c1 = -1.0 / (1.0 + config.relaxation);
-      c0 = -log(1.0 + config.relaxation);
+      c0 = -std::log(1.0 + config.relaxation);
     }
 
     scalar_t c2 = 0.0, c1 = 0.0, c0 = 0.0;

@@ -29,15 +29,18 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #pragma once
 
+#include <functional>
 #include <iostream>
+#include <sstream>
 #include <string>
+#include <string_view>
 
 #include <boost/log/sources/record_ostream.hpp>
 #include <boost/log/sources/severity_logger.hpp>
 
 namespace ocs2::log {
     /** Log severity level enum */
-    enum class SeverityLevel : size_t { DEBUG, INFO, WARNING, ERROR };
+    enum class SeverityLevel : size_t { DEBUG, INFO, WARNING, ERROR, OFF };
 
     /* OCS2 multithreaded severity logger type */
     using logger_t = boost::log::sources::severity_logger_mt<SeverityLevel>;
@@ -116,4 +119,61 @@ namespace ocs2::log {
 #define OCS2_INFO OCS2_LOG(INFO)
 #define OCS2_WARN OCS2_LOG(WARNING)
 #define OCS2_ERROR OCS2_LOG(ERROR)
+
+    /** Channel-aware sink callback invoked for enabled log messages. */
+    using SinkFn = std::function<void(SeverityLevel, std::string_view channel, std::string_view message)>;
+
+    /** Optional external filter (e.g. rcutils) overriding internal level checks. */
+    using FilterFn = std::function<bool(SeverityLevel, std::string_view channel)>;
+
+    /** Install a process-wide log sink (and optional filter). */
+    void setSink(SinkFn sink, FilterFn filter = nullptr);
+
+    /** Restore default stderr sink and clear any external filter. */
+    void resetSink();
+
+    /** Set default severity level when no external filter or channel override matches. */
+    void setDefaultLevel(SeverityLevel level);
+
+    /** Get current default severity level. */
+    SeverityLevel getDefaultLevel();
+
+    /** Override severity level for a hierarchical channel prefix (e.g. "ocs2.config"). */
+    void setChannelLevel(std::string channelPrefix, SeverityLevel level);
+
+    /** Clear all per-channel severity overrides. */
+    void clearChannelLevels();
+
+    /** Check whether a log record at @p level on @p channel should be emitted. */
+    bool shouldLog(SeverityLevel level, std::string_view channel);
+
+    /** Emit a pre-formatted message through the active sink. */
+    void emit(SeverityLevel level, std::string_view channel, std::string_view message);
+
+    /** RAII stream buffer that formats once and emits on destruction. */
+    class LogStream {
+     public:
+      LogStream(SeverityLevel level, std::string_view channel);
+      ~LogStream();
+      LogStream(const LogStream&) = delete;
+      LogStream& operator=(const LogStream&) = delete;
+
+      std::ostringstream& stream() { return stream_; }
+
+     private:
+      SeverityLevel level_;
+      std::string_view channel_;
+      std::ostringstream stream_;
+    };
+
+#define OCS2_LOG_CH(LVL, CHANNEL)                                                   \
+  for (bool ocs2_log_once_ = ::ocs2::log::shouldLog(                                \
+           ::ocs2::log::SeverityLevel::LVL, (CHANNEL));                             \
+       ocs2_log_once_; ocs2_log_once_ = false)                                      \
+    ::ocs2::log::LogStream(::ocs2::log::SeverityLevel::LVL, (CHANNEL)).stream()
+
+#define OCS2_CH_DEBUG(CHANNEL) OCS2_LOG_CH(DEBUG, CHANNEL)
+#define OCS2_CH_INFO(CHANNEL) OCS2_LOG_CH(INFO, CHANNEL)
+#define OCS2_CH_WARN(CHANNEL) OCS2_LOG_CH(WARNING, CHANNEL)
+#define OCS2_CH_ERROR(CHANNEL) OCS2_LOG_CH(ERROR, CHANNEL)
 }

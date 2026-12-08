@@ -33,6 +33,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <boost/property_tree/ptree.hpp>
 
 #include <ocs2_core/misc/LoadData.h>
+#include <ocs2_core/misc/Log.h>
 
 
 namespace ocs2::sqp {
@@ -43,8 +44,9 @@ namespace ocs2::sqp {
         Settings settings;
 
         if (verbose) {
-            std::cerr << "\n #### Multiple-Shooting SQP Settings:";
-            std::cerr << "\n #### =============================================================================\n";
+            OCS2_CH_DEBUG("ocs2.config")
+                << "\n #### Multiple-Shooting SQP Settings:\n"
+                << " #### =============================================================================";
         }
 
         loadData::loadPtreeValue(pt, settings.sqpIteration, fieldName + ".sqpIteration", verbose);
@@ -79,9 +81,9 @@ namespace ocs2::sqp {
         loadData::loadPtreeValue(pt, settings.threadPriority, fieldName + ".threadPriority", verbose);
 
         if (verbose) {
-            std::cerr << settings.hpipmSettings;
-            std::cerr << " #### =============================================================================" <<
-                    std::endl;
+            OCS2_CH_DEBUG("ocs2.config")
+                << settings.hpipmSettings
+                << " #### =============================================================================";
         }
 
         return settings;

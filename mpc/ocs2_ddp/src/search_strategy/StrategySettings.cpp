@@ -36,6 +36,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <boost/property_tree/ptree.hpp>
 
 #include <ocs2_core/misc/LoadData.h>
+#include <ocs2_core/misc/Log.h>
 
 namespace ocs2 {
     namespace search_strategy {
@@ -63,7 +64,7 @@ namespace ocs2 {
             boost::property_tree::ptree pt;
             read_info(filename, pt);
             if (verbose) {
-                std::cerr << " #### LINE_SEARCH Settings: {\n";
+                OCS2_CH_DEBUG("ocs2.config") << " #### LINE_SEARCH Settings: {";
             }
 
             Settings settings;
@@ -83,7 +84,7 @@ namespace ocs2 {
                                      verbose);
 
             if (verbose) {
-                std::cerr << " #### }" << std::endl;
+                OCS2_CH_DEBUG("ocs2.config") << " #### }";
             }
 
             return settings;
@@ -96,7 +97,7 @@ namespace ocs2 {
             boost::property_tree::ptree pt;
             read_info(filename, pt);
             if (verbose) {
-                std::cerr << " #### LEVENBERG_MARQUARDT Settings: {\n";
+                OCS2_CH_DEBUG("ocs2.config") << " #### LEVENBERG_MARQUARDT Settings: {";
             }
 
             Settings settings;
@@ -109,7 +110,7 @@ namespace ocs2 {
             loadData::loadPtreeValue(pt, settings.maxNumSuccessiveRejections, fieldName + ".maxNumSuccessiveRejections",
                                      verbose);
             if (verbose) {
-                std::cerr << " #### }" << std::endl;
+                OCS2_CH_DEBUG("ocs2.config") << " #### }";
             }
 
             return settings;

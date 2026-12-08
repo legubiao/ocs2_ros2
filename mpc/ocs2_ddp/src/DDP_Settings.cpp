@@ -37,6 +37,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <boost/property_tree/ptree.hpp>
 
 #include <ocs2_core/misc/LoadData.h>
+#include <ocs2_core/misc/Log.h>
 
 
 namespace ocs2::ddp {
@@ -62,8 +63,9 @@ namespace ocs2::ddp {
         Settings settings;
 
         if (verbose) {
-            std::cerr << "\n #### DDP Settings: ";
-            std::cerr << "\n #### =============================================================================\n";
+            OCS2_CH_DEBUG("ocs2.config")
+                << "\n #### DDP Settings:\n"
+                << " #### =============================================================================";
         }
 
         std::string algorithmName = toAlgorithmName(settings.algorithm_);
@@ -119,8 +121,8 @@ namespace ocs2::ddp {
         }
 
         if (verbose) {
-            std::cerr << " #### =============================================================================" <<
-                    std::endl;
+            OCS2_CH_DEBUG("ocs2.config")
+                << " #### =============================================================================";
         }
 
         return settings;
