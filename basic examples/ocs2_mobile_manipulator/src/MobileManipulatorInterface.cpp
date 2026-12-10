@@ -898,6 +898,7 @@ namespace ocs2::mobile_manipulator
         {
             hasHomeJointReference_ = false;
             homeJointReferenceDefaultEnabled_ = false;
+            homeJointReferenceFadeConfig_ = HomeJointReferenceFadeConfig{};
             return nullptr;
         }
 
@@ -941,11 +942,13 @@ namespace ocs2::mobile_manipulator
                    "joints are excluded; skipped.";
             hasHomeJointReference_ = false;
             homeJointReferenceDefaultEnabled_ = false;
+            homeJointReferenceFadeConfig_ = HomeJointReferenceFadeConfig{};
             return nullptr;
         }
 
         hasHomeJointReference_ = true;
         homeJointReferenceDefaultEnabled_ = activateDefault;
+        homeJointReferenceFadeConfig_ = loadHomeJointReferenceFadeConfig(pt, "homeJointReference");
         referenceManagerPtr_->setHomeJointReferenceEnabled(activateDefault);
 
         if (::ocs2::log::shouldLog(::ocs2::log::SeverityLevel::DEBUG, "ocs2.interface"))
@@ -966,6 +969,17 @@ namespace ocs2::mobile_manipulator
                 {
                     os << " " << index;
                 }
+            }
+            if (homeJointReferenceFadeConfig_.enabled())
+            {
+                os << " fadeDist=[" << homeJointReferenceFadeConfig_.fadeDistanceOff << ", "
+                   << homeJointReferenceFadeConfig_.fadeDistanceOn << "]"
+                   << " fadeAngleDeg=[" << homeJointReferenceFadeConfig_.fadeAngleOffDeg << ", "
+                   << homeJointReferenceFadeConfig_.fadeAngleOnDeg << "]";
+            }
+            else
+            {
+                os << " fade=disabled";
             }
         }
 
@@ -1030,6 +1044,14 @@ namespace ocs2::mobile_manipulator
     bool MobileManipulatorInterface::isHomeJointReferenceEnabled() const
     {
         return referenceManagerPtr_ && referenceManagerPtr_->isHomeJointReferenceEnabled();
+    }
+
+    void MobileManipulatorInterface::setHomeJointReferenceScale(scalar_t scale)
+    {
+        if (referenceManagerPtr_)
+        {
+            referenceManagerPtr_->setHomeJointReferenceScale(scale);
+        }
     }
 
     std::unique_ptr<StateCost> MobileManipulatorInterface::getBodyRelativeConstraint(

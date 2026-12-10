@@ -45,6 +45,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <ocs2_mobile_manipulator/FactoryFunctions.h>
 #include <ocs2_mobile_manipulator/collision/EnvironmentGeometryInterface.h>
 #include <ocs2_mobile_manipulator/constraint/Joint67CouplingConstraint.h>
+#include <ocs2_mobile_manipulator/reference/HomeJointReferenceFade.h>
 #include <ocs2_mobile_manipulator/reference/MobileManipulatorReferenceManager.h>
 #include <ocs2_pinocchio_interface/PinocchioInterface.h>
 #include <ocs2_self_collision/PinocchioGeometryInterface.h>
@@ -169,12 +170,16 @@ namespace ocs2::mobile_manipulator
 
         bool hasHomeJointReference() const { return hasHomeJointReference_; }
         bool homeJointReferenceDefaultEnabled() const { return homeJointReferenceDefaultEnabled_; }
+        [[nodiscard]] const HomeJointReferenceFadeConfig& getHomeJointReferenceFadeConfig() const {
+            return homeJointReferenceFadeConfig_;
+        }
 
         /** Inject arm-local HOME joints (same order as controller joints / armDim). */
         void setHomeJointReferenceFromArmJoints(const std::vector<double>& armJoints);
 
         void setHomeJointReferenceEnabled(bool enabled);
         [[nodiscard]] bool isHomeJointReferenceEnabled() const;
+        void setHomeJointReferenceScale(scalar_t scale);
 
         [[nodiscard]] bool hasBimanualCoupling() const { return hasBimanualCoupling_; }
 
@@ -221,6 +226,7 @@ namespace ocs2::mobile_manipulator
         bool hasBimanualCoupling_{false};
         bool hasHomeJointReference_{false};
         bool homeJointReferenceDefaultEnabled_{false};
+        HomeJointReferenceFadeConfig homeJointReferenceFadeConfig_;
 
         std::unique_ptr<RolloutBase> rolloutPtr_;
         std::unique_ptr<Initializer> initializerPtr_;

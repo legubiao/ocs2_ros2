@@ -4,7 +4,9 @@
 
 #pragma once
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <utility>
 
 #include <ocs2_oc/synchronized_module/ReferenceManager.h>
@@ -37,6 +39,17 @@ public:
         return homeJointReference_;
     }
 
+    void setHomeJointReferenceScale(scalar_t scale) {
+        const scalar_t clamped = std::isfinite(scale)
+            ? std::clamp(scale, scalar_t(0.0), scalar_t(1.0))
+            : scalar_t(1.0);
+        homeJointReferenceScale_.store(clamped, std::memory_order_release);
+    }
+
+    [[nodiscard]] scalar_t getHomeJointReferenceScale() const override {
+        return homeJointReferenceScale_.load(std::memory_order_acquire);
+    }
+
     /** Publish both fields together at the start of the next solver run. */
     void setBimanualCouplingReference(BimanualCouplingReference reference) {
         bimanualCouplingReference_.setBuffer(std::move(reference));
@@ -55,6 +68,7 @@ protected:
 private:
     BufferedValue<BimanualCouplingReference> bimanualCouplingReference_{BimanualCouplingReference{}};
     std::atomic<bool> homeJointReferenceEnabled_{false};
+    std::atomic<scalar_t> homeJointReferenceScale_{1.0};
     vector_t homeJointReference_;
 };
 

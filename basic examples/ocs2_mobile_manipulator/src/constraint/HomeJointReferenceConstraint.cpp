@@ -23,6 +23,9 @@ bool HomeJointReferenceConstraint::isActive(scalar_t /*time*/) const {
     if (!referenceSourcePtr_->isHomeJointReferenceEnabled()) {
         return false;
     }
+    if (referenceSourcePtr_->getHomeJointReferenceScale() <= 0.0) {
+        return false;
+    }
     const auto& qHome = referenceSourcePtr_->getHomeJointReference();
     return qHome.size() > 0;
 }
@@ -52,6 +55,10 @@ vector_t HomeJointReferenceConstraint::getValue(
     if (!isActive(time)) {
         return vector_t();
     }
+    const scalar_t scale = referenceSourcePtr_->getHomeJointReferenceScale();
+    if (scale <= 0.0) {
+        return vector_t();
+    }
     validateStateSize(state);
 
     const auto& qHome = referenceSourcePtr_->getHomeJointReference();
@@ -61,7 +68,7 @@ vector_t HomeJointReferenceConstraint::getValue(
         const size_t armIndex = trackedArmIndices_[static_cast<size_t>(i)];
         const Eigen::Index stateIndex =
             static_cast<Eigen::Index>(baseStateDim_ + armIndex);
-        out(i) = state(stateIndex) - qHome(static_cast<Eigen::Index>(armIndex));
+        out(i) = scale * (state(stateIndex) - qHome(static_cast<Eigen::Index>(armIndex)));
     }
     return out;
 }
@@ -70,6 +77,10 @@ VectorFunctionLinearApproximation HomeJointReferenceConstraint::getLinearApproxi
     scalar_t time, const vector_t& state,
     const PreComputation& /*preComputation*/) const {
     if (!isActive(time)) {
+        return VectorFunctionLinearApproximation(0, state.size(), 0);
+    }
+    const scalar_t scale = referenceSourcePtr_->getHomeJointReferenceScale();
+    if (scale <= 0.0) {
         return VectorFunctionLinearApproximation(0, state.size(), 0);
     }
     validateStateSize(state);
@@ -84,8 +95,8 @@ VectorFunctionLinearApproximation HomeJointReferenceConstraint::getLinearApproxi
         const size_t armIndex = trackedArmIndices_[static_cast<size_t>(i)];
         const Eigen::Index stateIndex =
             static_cast<Eigen::Index>(baseStateDim_ + armIndex);
-        approx.f(i) = state(stateIndex) - qHome(static_cast<Eigen::Index>(armIndex));
-        approx.dfdx(i, stateIndex) = 1.0;
+        approx.f(i) = scale * (state(stateIndex) - qHome(static_cast<Eigen::Index>(armIndex)));
+        approx.dfdx(i, stateIndex) = scale;
     }
     return approx;
 }

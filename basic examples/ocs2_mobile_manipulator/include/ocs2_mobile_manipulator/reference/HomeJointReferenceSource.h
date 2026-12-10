@@ -18,6 +18,7 @@ public:
 
     [[nodiscard]] virtual bool isHomeJointReferenceEnabled() const = 0;
     [[nodiscard]] virtual const vector_t& getHomeJointReference() const = 0;
+    [[nodiscard]] virtual scalar_t getHomeJointReferenceScale() const { return 1.0; }
 };
 
 }  // namespace ocs2::mobile_manipulator
