@@ -180,6 +180,7 @@ namespace ocs2::mobile_manipulator
         void setHomeJointReferenceEnabled(bool enabled);
         [[nodiscard]] bool isHomeJointReferenceEnabled() const;
         void setHomeJointReferenceScale(scalar_t scale);
+        void setHomeJointReferenceScales(HomeJointReferenceScales scales);
 
         [[nodiscard]] bool hasBimanualCoupling() const { return hasBimanualCoupling_; }
 

@@ -11,6 +11,7 @@
 #include <Eigen/Geometry>
 #include <boost/property_tree/ptree.hpp>
 #include <ocs2_core/Types.h>
+#include "ocs2_mobile_manipulator/reference/HomeJointReferenceSource.h"
 #include <ocs2_core/misc/LoadData.h>
 
 namespace ocs2::mobile_manipulator {
@@ -21,6 +22,8 @@ struct HomeJointReferenceFadeConfig {
     scalar_t fadeAngleOffDeg{0.0};
     scalar_t fadeAngleOnDeg{0.0};
 
+    bool perArm{false};
+
     [[nodiscard]] bool distanceEnabled() const { return fadeDistanceOn > 0.0; }
     [[nodiscard]] bool angleEnabled() const { return fadeAngleOnDeg > 0.0; }
     [[nodiscard]] bool enabled() const { return distanceEnabled() || angleEnabled(); }
@@ -30,6 +33,11 @@ inline HomeJointReferenceFadeConfig loadHomeJointReferenceFadeConfig(
     const boost::property_tree::ptree& pt,
     const std::string& prefix = "homeJointReference") {
     HomeJointReferenceFadeConfig cfg;
+    const auto mode = pt.get<std::string>(prefix + ".fadeMode", "shared");
+    if (mode != "shared" && mode != "perArm") {
+        throw std::invalid_argument("homeJointReference.fadeMode must be shared or perArm");
+    }
+    cfg.perArm = mode == "perArm";
     loadData::loadPtreeValue(pt, cfg.fadeDistanceOff, prefix + ".fadeDistanceOff", false);
     loadData::loadPtreeValue(pt, cfg.fadeDistanceOn, prefix + ".fadeDistanceOn", false);
     loadData::loadPtreeValue(pt, cfg.fadeAngleOffDeg, prefix + ".fadeAngleOffDeg", false);
@@ -127,6 +135,20 @@ inline scalar_t computeHomeJointReferenceScale(
         return 1.0;
     }
     return smoothstepCubic(uMax);
+}
+
+inline HomeJointReferenceScales computeHomeJointReferenceScales(
+    const HomeJointReferenceFadeConfig& cfg, bool coupled,
+    bool leftActive, const scalar_t* leftActual, const scalar_t* leftGoal,
+    bool rightActive, const scalar_t* rightActual, const scalar_t* rightGoal) {
+    if (cfg.perArm && !coupled && leftActive && rightActive && leftActual && leftGoal && rightActual && rightGoal) {
+        if (!cfg.enabled()) return {};
+        return {smoothstepCubic(computePoseFadeRatio(leftActual, leftGoal, cfg)),
+                smoothstepCubic(computePoseFadeRatio(rightActual, rightGoal, cfg))};
+    }
+    const auto shared = computeHomeJointReferenceScale(
+        cfg, leftActive, leftActual, leftGoal, rightActive, rightActual, rightGoal);
+    return {shared, shared};
 }
 
 class LatestEePoseBuffer {

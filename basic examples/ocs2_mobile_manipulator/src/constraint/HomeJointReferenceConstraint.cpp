@@ -55,8 +55,8 @@ vector_t HomeJointReferenceConstraint::getValue(
     if (!isActive(time)) {
         return vector_t();
     }
-    const scalar_t scale = referenceSourcePtr_->getHomeJointReferenceScale();
-    if (scale <= 0.0) {
+    const auto scales = referenceSourcePtr_->getHomeJointReferenceScales();
+    if (scales.shared() <= 0.0) {
         return vector_t();
     }
     validateStateSize(state);
@@ -66,6 +66,7 @@ vector_t HomeJointReferenceConstraint::getValue(
     vector_t out(n);
     for (Eigen::Index i = 0; i < n; ++i) {
         const size_t armIndex = trackedArmIndices_[static_cast<size_t>(i)];
+        const scalar_t scale = referenceSourcePtr_->scaleForJoint(armIndex, scales);
         const Eigen::Index stateIndex =
             static_cast<Eigen::Index>(baseStateDim_ + armIndex);
         out(i) = scale * (state(stateIndex) - qHome(static_cast<Eigen::Index>(armIndex)));
@@ -79,8 +80,8 @@ VectorFunctionLinearApproximation HomeJointReferenceConstraint::getLinearApproxi
     if (!isActive(time)) {
         return VectorFunctionLinearApproximation(0, state.size(), 0);
     }
-    const scalar_t scale = referenceSourcePtr_->getHomeJointReferenceScale();
-    if (scale <= 0.0) {
+    const auto scales = referenceSourcePtr_->getHomeJointReferenceScales();
+    if (scales.shared() <= 0.0) {
         return VectorFunctionLinearApproximation(0, state.size(), 0);
     }
     validateStateSize(state);
@@ -93,6 +94,7 @@ VectorFunctionLinearApproximation HomeJointReferenceConstraint::getLinearApproxi
 
     for (Eigen::Index i = 0; i < n; ++i) {
         const size_t armIndex = trackedArmIndices_[static_cast<size_t>(i)];
+        const scalar_t scale = referenceSourcePtr_->scaleForJoint(armIndex, scales);
         const Eigen::Index stateIndex =
             static_cast<Eigen::Index>(baseStateDim_ + armIndex);
         approx.f(i) = scale * (state(stateIndex) - qHome(static_cast<Eigen::Index>(armIndex)));

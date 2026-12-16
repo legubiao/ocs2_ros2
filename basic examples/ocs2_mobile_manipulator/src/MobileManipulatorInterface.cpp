@@ -27,6 +27,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
+#include <ocs2_mobile_manipulator/constraint/JointPositionPenalty.h>
 #include <memory>
 #include <optional>
 #include <string>
@@ -227,9 +228,6 @@ namespace ocs2::mobile_manipulator
         /*
          * Optimal control problem
          */
-        // Cost
-        problem_.costPtr->add("inputCost", getQuadraticInputCost(taskFile));
-
         // Constraints
         // joint limits constraint
         problem_.softConstraintPtr->add("jointLimits",
@@ -325,6 +323,9 @@ namespace ocs2::mobile_manipulator
         {
             problem_.stateSoftConstraintPtr->add("homeJointReference", std::move(homeJointReference));
         }
+
+        // The input cost shares the optional per-solve HOME projection set up above.
+        problem_.costPtr->add("inputCost", getQuadraticInputCost(taskFile));
 
         // environment collision avoidance constraint
         envCollisionEnabled_ = false;
@@ -423,7 +424,8 @@ namespace ocs2::mobile_manipulator
             << "inputCost.R:  \n" << R << '\n'
             << " #### =============================================================================";
 
-        return std::make_unique<QuadraticInputCost>(std::move(R), manipulatorModelInfo_.stateDim);
+        return std::make_unique<QuadraticInputCost>(std::move(R), manipulatorModelInfo_.stateDim,
+                                                     referenceManagerPtr_->nullSpace());
     }
 
 
@@ -675,7 +677,7 @@ namespace ocs2::mobile_manipulator
                 boxConstraint.index = baseStateDim + i;
                 boxConstraint.lowerBound = lowerBound(i);
                 boxConstraint.upperBound = upperBound(i);
-                boxConstraint.penaltyPtr.reset(new RelaxedBarrierPenalty({muPositionLimits, deltaPositionLimits}));
+                boxConstraint.penaltyPtr = makeJointPositionPenalty(pt, muPositionLimits, deltaPositionLimits);
                 stateLimits.push_back(std::move(boxConstraint));
             }
         }
@@ -949,7 +951,26 @@ namespace ocs2::mobile_manipulator
         hasHomeJointReference_ = true;
         homeJointReferenceDefaultEnabled_ = activateDefault;
         homeJointReferenceFadeConfig_ = loadHomeJointReferenceFadeConfig(pt, "homeJointReference");
+        if (homeJointReferenceFadeConfig_.perArm && dual_arm_) {
+            if (armDim % 2 != 0) throw std::invalid_argument("perArm HOME requires equal arm dimensions");
+            referenceManagerPtr_->setHomeArmLayout(0, armDim / 2, armDim / 2);
+        }
         referenceManagerPtr_->setHomeJointReferenceEnabled(activateDefault);
+        const auto& home = pt.get_child("homeJointReference");
+        const auto mode = home.get<std::string>("mode", "jointPosition");
+        if (mode == "nullSpaceVelocity")
+        {
+            const auto settings = HomeNullSpaceSettings::load(home);
+            referenceManagerPtr_->configureNullSpace(std::make_shared<HomeNullSpaceVelocity>(
+                *pinocchioInterfacePtr_, manipulatorModelInfo_, dual_arm_, excludeJointIndices, settings));
+            OCS2_CH_DEBUG("ocs2.interface") << "HOME nullSpaceVelocity gain=" << settings.gain
+                << " maxVelocity=" << settings.maxVelocity << " minFadeScale=" << settings.minFadeScale;
+            return nullptr;  // The input cost replaces the full-space HOME state penalty.
+        }
+        if (mode != "jointPosition")
+        {
+            throw std::invalid_argument("Unknown homeJointReference.mode: " + mode);
+        }
 
         if (::ocs2::log::shouldLog(::ocs2::log::SeverityLevel::DEBUG, "ocs2.interface"))
         {
@@ -1051,6 +1072,14 @@ namespace ocs2::mobile_manipulator
         if (referenceManagerPtr_)
         {
             referenceManagerPtr_->setHomeJointReferenceScale(scale);
+        }
+    }
+
+    void MobileManipulatorInterface::setHomeJointReferenceScales(HomeJointReferenceScales scales)
+    {
+        if (referenceManagerPtr_)
+        {
+            referenceManagerPtr_->setHomeJointReferenceScales(scales);
         }
     }
 

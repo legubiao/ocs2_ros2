@@ -12,7 +12,7 @@
 #include <ocs2_oc/synchronized_module/ReferenceManager.h>
 
 #include "ocs2_mobile_manipulator/constraint/BimanualCouplingConstraint.h"
-#include "ocs2_mobile_manipulator/reference/HomeJointReferenceSource.h"
+#include "ocs2_mobile_manipulator/reference/HomeNullSpaceVelocity.h"
 
 namespace ocs2::mobile_manipulator {
 
@@ -33,21 +33,21 @@ public:
         return homeJointReferenceEnabled_.load(std::memory_order_relaxed);
     }
 
-    void setHomeJointReference(const vector_t& armJoints) { homeJointReference_ = armJoints; }
+    void setHomeJointReference(const vector_t& armJoints) {
+        homeJointReference_ = armJoints;
+        if (nullSpace_) nullSpace_->setHome(armJoints);
+    }
+
+    // Configure before constructing the cost clones.
+    void configureNullSpace(std::shared_ptr<HomeNullSpaceVelocity> projection) {
+        nullSpace_ = std::move(projection);
+        nullSpace_->setHome(homeJointReference_);
+    }
+
+    std::shared_ptr<const HomeNullSpaceVelocity> nullSpace() const { return nullSpace_; }
 
     [[nodiscard]] const vector_t& getHomeJointReference() const override {
         return homeJointReference_;
-    }
-
-    void setHomeJointReferenceScale(scalar_t scale) {
-        const scalar_t clamped = std::isfinite(scale)
-            ? std::clamp(scale, scalar_t(0.0), scalar_t(1.0))
-            : scalar_t(1.0);
-        homeJointReferenceScale_.store(clamped, std::memory_order_release);
-    }
-
-    [[nodiscard]] scalar_t getHomeJointReferenceScale() const override {
-        return homeJointReferenceScale_.load(std::memory_order_acquire);
     }
 
     /** Publish both fields together at the start of the next solver run. */
@@ -61,15 +61,16 @@ public:
     }
 
 protected:
-    void modifyReferences(scalar_t, scalar_t, const vector_t&, TargetTrajectories&, ModeSchedule&) override {
+    void modifyReferences(scalar_t, scalar_t, const vector_t& state, TargetTrajectories&, ModeSchedule&) override {
         bimanualCouplingReference_.updateFromBuffer();
+        if (nullSpace_) nullSpace_->update(state, isHomeJointReferenceEnabled(), getHomeJointReferenceScales());
     }
 
 private:
     BufferedValue<BimanualCouplingReference> bimanualCouplingReference_{BimanualCouplingReference{}};
     std::atomic<bool> homeJointReferenceEnabled_{false};
-    std::atomic<scalar_t> homeJointReferenceScale_{1.0};
     vector_t homeJointReference_;
+    std::shared_ptr<HomeNullSpaceVelocity> nullSpace_;
 };
 
 }  // namespace ocs2::mobile_manipulator

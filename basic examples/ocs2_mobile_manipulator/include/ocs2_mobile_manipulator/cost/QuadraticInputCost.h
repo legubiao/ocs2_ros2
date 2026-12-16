@@ -29,7 +29,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #pragma once
 
+#include <memory>
+#include <utility>
 #include <ocs2_core/cost/QuadraticStateInputCost.h>
+#include "ocs2_mobile_manipulator/reference/HomeNullSpaceVelocity.h"
 
 namespace ocs2
 {
@@ -38,8 +41,10 @@ namespace ocs2
         class QuadraticInputCost final : public QuadraticStateInputCost
         {
         public:
-            QuadraticInputCost(matrix_t R, size_t stateDim)
-                : QuadraticStateInputCost(matrix_t::Zero(stateDim, stateDim), std::move(R)), stateDim_(stateDim)
+            QuadraticInputCost(matrix_t R, size_t stateDim,
+                               std::shared_ptr<const HomeNullSpaceVelocity> nullSpace = nullptr)
+                : QuadraticStateInputCost(matrix_t::Zero(stateDim, stateDim), std::move(R)),
+                  stateDim_(stateDim), nullSpace_(std::move(nullSpace))
             {
             }
 
@@ -53,12 +58,14 @@ namespace ocs2
                                                                  const TargetTrajectories& targetTrajectories)
             const override
             {
-                const vector_t inputDeviation = input - targetTrajectories.getDesiredInput(time);
-                return {vector_t::Zero(stateDim_), inputDeviation};
+                vector_t inputDeviation = input - targetTrajectories.getDesiredInput(time);
+                if (nullSpace_) inputDeviation -= nullSpace_->velocity();
+                return {vector_t::Zero(stateDim_), std::move(inputDeviation)};
             }
 
         private:
             const size_t stateDim_;
+            std::shared_ptr<const HomeNullSpaceVelocity> nullSpace_;
         };
     } // namespace mobile_manipulator
 } // namespace ocs2

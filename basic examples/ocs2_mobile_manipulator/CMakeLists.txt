@@ -22,6 +22,7 @@ configure_file(
 
 add_library(${PROJECT_NAME}
         src/FactoryFunctions.cpp
+        src/reference/HomeNullSpaceVelocity.cpp
         src/MobileManipulatorPreComputation.cpp
         src/MobileManipulatorPinocchioMapping.cpp
         src/constraint/EndEffectorConstraint.cpp
@@ -93,6 +94,8 @@ if(BUILD_TESTING)
             test/testEndEffectorConstraint.cpp
             test/testDummyMobileManipulator.cpp
             test/testJoint67CouplingConstraint.cpp
+            test/testPositionTracking.cpp
+            test/testHomeNullSpaceVelocity.cpp
     )
     target_include_directories(${PROJECT_NAME}_test PRIVATE test/include)
     target_link_libraries(${PROJECT_NAME}_test ${PROJECT_NAME} ${ocs2_robotic_assets_TARGETS})
