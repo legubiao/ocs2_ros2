@@ -732,7 +732,15 @@ namespace ocs2::mobile_manipulator
                 boxConstraint.index = i;
                 boxConstraint.lowerBound = lowerBound(i);
                 boxConstraint.upperBound = upperBound(i);
-                boxConstraint.penaltyPtr.reset(new RelaxedBarrierPenalty({muVelocityLimits, deltaVelocityLimits}));
+                if (i < baseInputDim)
+                {
+                    boxConstraint.penaltyPtr.reset(new RelaxedBarrierPenalty({muVelocityLimits, deltaVelocityLimits}));
+                }
+                else
+                {
+                    boxConstraint.penaltyPtr = makeArmVelocityPenalty(
+                        pt, muVelocityLimits, deltaVelocityLimits, lowerBound(i), upperBound(i));
+                }
                 inputLimits.push_back(std::move(boxConstraint));
             }
         }

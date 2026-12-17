@@ -44,6 +44,44 @@ TEST(PositionTracking, LegacyDefaultsAndValidation) {
     EXPECT_THROW(loadHomeJointReferenceFadeConfig(pt), std::invalid_argument);
 }
 
+TEST(VelocityLimits, ArmThresholdScalesWithSpeedAndLeavesNormalInputsUnpenalized) {
+    boost::property_tree::ptree pt;
+    pt.put("jointVelocityLimits.penaltyType", "smoothThresholdBarrier");
+    pt.put("jointVelocityLimits.activationRatio", 0.8);
+    for (double limit : {1.07, 2.57}) {
+        const auto p = makeArmVelocityPenalty(pt, 0.01563305, 1e-3, -limit, limit);
+        for (double fraction : {-0.8, -0.4, 0., 0.4, 0.8}) {
+            const auto distance = limit * (1 - fraction);
+            EXPECT_DOUBLE_EQ(p->getValue(0, distance), 0);
+            EXPECT_DOUBLE_EQ(p->getDerivative(0, distance), 0);
+            EXPECT_DOUBLE_EQ(p->getSecondDerivative(0, distance), 0);
+        }
+        for (double fraction : {0.81, 0.95, 1., 1.01}) {
+            const auto distance = limit * (1 - fraction);
+            EXPECT_GT(p->getValue(0, distance), 0);
+            EXPECT_LT(p->getDerivative(0, distance), 0);
+            EXPECT_GT(p->getSecondDerivative(0, distance), 0);
+        }
+    }
+}
+
+TEST(VelocityLimits, LegacyDefaultAndValidation) {
+    boost::property_tree::ptree pt;
+    pt.put("jointPositionLimits.penaltyType", "smoothThresholdBarrier");
+    const auto make = [&]() { return makeArmVelocityPenalty(pt, 0.01, 0.001, -1., 1.); };
+    EXPECT_DOUBLE_EQ(make()->getSecondDerivative(0, 1.), 0.01);
+    pt.put("jointVelocityLimits.penaltyType", "unknown");
+    EXPECT_THROW(make(), std::invalid_argument);
+    pt.put("jointVelocityLimits.penaltyType", "smoothThresholdBarrier");
+    EXPECT_THROW(make(), boost::property_tree::ptree_bad_path);
+    for (double ratio : {-0.1, 0., 0.9999, 1., 1.1}) {
+        pt.put("jointVelocityLimits.activationRatio", ratio);
+        EXPECT_THROW(make(), std::invalid_argument);
+    }
+    pt.put("jointVelocityLimits.activationRatio", 0.8);
+    EXPECT_THROW(makeArmVelocityPenalty(pt, 0.01, 0.001, -1., 2.), std::invalid_argument);
+}
+
 TEST(PositionTracking, IndependentAndCoupledArms) {
     HomeJointReferenceFadeConfig cfg{0.03, 0.15, 3., 15., true};
     const double goal[] = {0, 0, 0, 0, 0, 0, 1};
