@@ -159,6 +159,7 @@ if [[ "${SKIP_COLCON}" -eq 0 ]]; then
     --no-warn-unused-cli
     -DBUILD_TESTING=OFF
     -DCMAKE_BUILD_TYPE=Release
+    -DBUILD_SHARED_LIBS=ON
     -DOCS2_USE_SYSTEM_BLASFEO=OFF
     -DOCS2_USE_SYSTEM_HPIPM=OFF
   )

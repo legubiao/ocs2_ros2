@@ -43,6 +43,13 @@ add_executable(double_integrator_target src/DoubleIntegratorTargetPoseCommand.cp
 target_link_libraries(double_integrator_target ${PROJECT_NAME})
 
 install(
+        TARGETS ${PROJECT_NAME}
+        ARCHIVE DESTINATION lib
+        LIBRARY DESTINATION lib
+        RUNTIME DESTINATION bin
+)
+
+install(
         TARGETS
         double_integrator_mpc
         double_integrator_dummy_test
