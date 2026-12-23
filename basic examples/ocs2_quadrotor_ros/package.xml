@@ -12,7 +12,9 @@
 
     <buildtool_depend>ament_cmake</buildtool_depend>
 
+    <depend>rclcpp</depend>
     <depend>tf2</depend>
+    <depend>tf2_ros</depend>
 
     <depend>ocs2_ros_interfaces</depend>
     <depend>ocs2_robotic_tools</depend>

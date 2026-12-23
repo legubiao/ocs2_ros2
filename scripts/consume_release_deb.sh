@@ -88,6 +88,41 @@ echo "[debug] INSTALL_PREFIX=${INSTALL_PREFIX}"
 echo "[debug] CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH:-<empty>}"
 echo "[debug] AMENT_PREFIX_PATH=${AMENT_PREFIX_PATH:-<empty>}"
 
+echo "[debug] Checking deb Depends metadata and ELF shared library linkage..."
+deb_depends_meta="$(dpkg-deb -f "${DEB_FILE}" Depends 2>/dev/null || true)"
+echo "[debug] Deb Depends: ${deb_depends_meta}"
+if [[ "${deb_depends_meta}" != *"ros-${ROS_DISTRO}-pinocchio (>="* || "${deb_depends_meta}" != *"ros-${ROS_DISTRO}-pinocchio (<<"* ]]; then
+  echo "Expected pinned ros-${ROS_DISTRO}-pinocchio version range in ${DEB_FILE} Depends." >&2
+  exit 1
+fi
+
+missing_linkage=0
+checked_elfs=0
+while IFS= read -r rel_path; do
+  abs_path="/${rel_path#./}"
+  [[ -f "${abs_path}" && ! -L "${abs_path}" ]] || continue
+  # Only inspect ELF binaries/shared libraries (check ELF magic bytes \x7fELF).
+  magic="$(head -c 4 "${abs_path}" 2>/dev/null | od -An -tx1 | tr -d ' \n' || true)"
+  [[ "${magic}" == "7f454c46" ]] || continue
+  checked_elfs=$((checked_elfs + 1))
+  missing_libs="$(LC_ALL=C ldd "${abs_path}" 2>&1 | grep 'not found' || true)"
+  if [[ -n "${missing_libs}" ]]; then
+    echo "Missing shared libraries in ${abs_path}:" >&2
+    printf '%s\n' "${missing_libs}" >&2
+    missing_linkage=1
+  fi
+done < <(dpkg-deb -c "${DEB_FILE}" | awk '$1 ~ /^-/ {print $NF}')
+
+if [[ "${checked_elfs}" -eq 0 ]]; then
+  echo "No ELF binaries found while verifying ${DEB_FILE}." >&2
+  exit 1
+fi
+if [[ "${missing_linkage}" -ne 0 ]]; then
+  echo "Runtime shared library linkage check failed for ${DEB_FILE}." >&2
+  exit 1
+fi
+echo "ELF shared library linkage verified (${checked_elfs} binaries/libraries)."
+
 echo "[debug] Looking for package config files..."
 find "${INSTALL_PREFIX}" \( \
   -name 'ocs2_mobile_manipulatorConfig.cmake' -o \

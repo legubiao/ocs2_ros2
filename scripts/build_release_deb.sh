@@ -159,6 +159,7 @@ if [[ "${SKIP_COLCON}" -eq 0 ]]; then
     --no-warn-unused-cli
     -DBUILD_TESTING=OFF
     -DCMAKE_BUILD_TYPE=Release
+    -DBUILD_SHARED_LIBS=ON
     -DOCS2_USE_SYSTEM_BLASFEO=OFF
     -DOCS2_USE_SYSTEM_HPIPM=OFF
   )
@@ -236,6 +237,38 @@ find "${INSTALL_ROOT}" \( \
 rewrite_prefix_paths "${INSTALL_ROOT}" "${INSTALL_PREFIX}"
 strip_prefix_common_files "${INSTALL_ROOT}"
 
+resolve_upstream_version_pin() {
+  local pkg="$1"
+  local status_ver status full_ver upstream
+  status_ver="$(dpkg-query -W -f='${Status}\t${Version}\n' "${pkg}" 2>/dev/null || true)"
+  status="${status_ver%%$'\t'*}"
+  full_ver="${status_ver#*$'\t'}"
+  if [[ "${status}" != "install ok installed" || -z "${full_ver}" ]]; then
+    return 1
+  fi
+  # Strip Debian revision (keep epoch if any). Pin [X.Y.Z, X.Y.Z.~) so Debian
+  # rebuilds of the same upstream release are allowed while any upstream SONAME
+  # bump (e.g. 4.1.0 -> 4.1.0.1 / 4.1.1 / 4.2.0) is rejected by apt/dpkg.
+  upstream="${full_ver%-*}"
+  if [[ -z "${upstream}" ]]; then
+    return 1
+  fi
+  printf '%s (>= %s), %s (<< %s.~)\n' "${pkg}" "${upstream}" "${pkg}" "${upstream}"
+}
+
+PINOCCHIO_PKG="ros-${ROS_DISTRO}-pinocchio"
+PINOCCHIO_DEP="$(resolve_upstream_version_pin "${PINOCCHIO_PKG}")" || {
+  echo "Required package ${PINOCCHIO_PKG} is not installed; cannot pin its SONAME version in DEBIAN/control." >&2
+  exit 1
+}
+
+COLLISION_DEPS=()
+for collision_pkg in "ros-${ROS_DISTRO}-coal" "ros-${ROS_DISTRO}-hpp-fcl"; do
+  if collision_dep="$(resolve_upstream_version_pin "${collision_pkg}")"; then
+    COLLISION_DEPS+=("${collision_dep}")
+  fi
+done
+
 INSTALLED_SIZE_KB="$(du -sk "${STAGE_ROOT}" | cut -f1)"
 DEB_DEPENDS=(
   "libc6 (>= 2.35)"
@@ -243,7 +276,8 @@ DEB_DEPENDS=(
   "ros-${ROS_DISTRO}-geometry-msgs"
   "ros-${ROS_DISTRO}-interactive-markers"
   "ros-${ROS_DISTRO}-kdl-parser"
-  "ros-${ROS_DISTRO}-pinocchio"
+  "${PINOCCHIO_DEP}"
+  "${COLLISION_DEPS[@]}"
   "ros-${ROS_DISTRO}-rclcpp"
   "ros-${ROS_DISTRO}-rclcpp-lifecycle"
   "ros-${ROS_DISTRO}-robot-state-publisher"
@@ -259,6 +293,7 @@ DEB_DEPENDS=(
 )
 printf -v DEB_DEPENDS_LINE "%s, " "${DEB_DEPENDS[@]}"
 DEB_DEPENDS_LINE="${DEB_DEPENDS_LINE%, }"
+echo "Resolved deb Depends: ${DEB_DEPENDS_LINE}"
 
 deb_provides=""
 if [[ "${ROS_DISTRO}" == "jazzy" ]]; then
