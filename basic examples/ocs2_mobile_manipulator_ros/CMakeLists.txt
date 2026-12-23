@@ -52,6 +52,12 @@ target_link_libraries(mobile_manipulator_target ${PROJECT_NAME})
 
 install(DIRECTORY include DESTINATION include/${PROJECT_NAME})
 install(
+        TARGETS ${PROJECT_NAME}
+        ARCHIVE DESTINATION lib
+        LIBRARY DESTINATION lib
+        RUNTIME DESTINATION bin
+)
+install(
         TARGETS
         mobile_manipulator_mpc_node
         mobile_manipulator_sqp_mpc_node

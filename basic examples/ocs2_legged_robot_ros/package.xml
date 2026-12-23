@@ -13,6 +13,7 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
 
   <depend>tf2</depend>
+  <depend>tf2_ros</depend>
   <depend>robot_state_publisher</depend>
   <depend>ocs2_legged_robot</depend>
   <depend>ocs2_ros_interfaces</depend>

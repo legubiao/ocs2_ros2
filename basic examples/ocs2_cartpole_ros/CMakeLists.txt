@@ -40,6 +40,13 @@ add_executable(cartpole_dummy_test src/DummyCartpoleNode.cpp)
 target_link_libraries(cartpole_dummy_test ${PROJECT_NAME})
 
 install(
+        TARGETS ${PROJECT_NAME}
+        ARCHIVE DESTINATION lib
+        LIBRARY DESTINATION lib
+        RUNTIME DESTINATION bin
+)
+
+install(
         TARGETS
         cartpole_mpc
         cartpole_dummy_test
